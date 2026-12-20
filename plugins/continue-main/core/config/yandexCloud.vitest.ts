@@ -6,10 +6,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   importYandexCloudModels,
   parseYandexModels,
+  type YandexCloudCredentials,
   YANDEX_CLOUD_API_BASE,
 } from "./yandexCloud";
 
 const credentials = { apiKey: "test-only-api-key", folderId: "test-folder" };
+const fromEnvironment = {
+  folderId: credentials.folderId,
+  useEnvironmentApiKey: true,
+} as const;
+const hostKey = "host-only-credential";
 const directories: string[] = [];
 function configFile(
   content = "name: Local\nversion: 1.0.0\nschema: v1\nmodels: []\n",
@@ -25,17 +31,15 @@ function configFile(
 }
 const ids = ["deepseek-v4-flash/latest", "qwen3.6-35b-a3b/latest"];
 function modelsFetch(modelIds = ids) {
-  return vi
-    .fn<typeof fetch>()
-    .mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          data: modelIds.map((id) => ({
-            id: `gpt://${credentials.folderId}/${id}`,
-          })),
-        }),
-      ),
-    );
+  return vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        data: modelIds.map((id) => ({
+          id: `gpt://${credentials.folderId}/${id}`,
+        })),
+      }),
+    ),
+  );
 }
 afterEach(() => {
   for (const directory of directories.splice(0)) {
@@ -48,6 +52,369 @@ afterEach(() => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("Yandex Cloud credentials and profile changes", () => {
+  it.each(["json", "yaml"])(
+    "keeps a revisionless URI separate from the legacy short ID and /latest in %s",
+    async (extension) => {
+      vi.stubEnv("YANDEX_API_KEY", hostKey);
+      const id = "yandexgpt-5.1";
+      const uri = "gpt://test-folder/" + id;
+      const titleKey = extension === "yaml" ? "name" : "title";
+      const file = configFile(
+        JSON.stringify({
+          models: [
+            {
+              [titleKey]: "Existing short ID",
+              provider: "yandex_gpt",
+              model: id,
+              folderId: credentials.folderId,
+              apiKey: "retired-credential",
+            },
+          ],
+        }),
+        extension,
+      );
+      for (const added of [1, 0]) {
+        const result = await importYandexCloudModels(
+          fromEnvironment,
+          () => file,
+          modelsFetch([id, id + "/latest"]),
+        );
+        expect(result).toMatchObject({ ok: true, added, updated: 2 - added });
+        const raw = fs.readFileSync(file, "utf8");
+        const saved = extension === "yaml" ? YAML.parse(raw) : JSON.parse(raw);
+        expect(saved.models).toHaveLength(2);
+        expect(saved.models[0]).toMatchObject({
+          [titleKey]: "Existing short ID",
+          model: uri + "/latest",
+          apiKey: "$YANDEX_API_KEY",
+        });
+        expect(saved.models[1]).toMatchObject({
+          model: uri,
+          apiKey: "$YANDEX_API_KEY",
+        });
+      }
+    },
+  );
+
+  it.each(["json", "yaml"])(
+    "saves only the host reference in a BOM-prefixed %s profile",
+    async (extension) => {
+      vi.stubEnv("YANDEX_API_KEY", " " + hostKey + " ");
+      vi.stubEnv("YANDEX_BASE_URL", "https://previous.invalid");
+      const yaml = extension === "yaml";
+      const profile = {
+        name: "Local",
+        version: "1.0.0",
+        models: [
+          {
+            [yaml ? "name" : "title"]: "Selected",
+            model: "deepseek-v4-flash",
+            provider: "yandex_gpt",
+            apiKey: "retired-credential",
+            requestOptions: {
+              extraBodyProperties: { folderId: credentials.folderId },
+            },
+          },
+        ],
+      };
+      const file = configFile(
+        "\uFEFF" + (yaml ? YAML.stringify(profile) : JSON.stringify(profile)),
+        extension,
+      );
+      const getPath = () => file;
+      const fetcher = modelsFetch();
+      const result = await importYandexCloudModels(
+        fromEnvironment,
+        getPath,
+        fetcher,
+      );
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(fetcher).toHaveBeenCalledWith(
+        "https://ai.api.cloud.yandex.net/v1/models",
+        expect.objectContaining({
+          redirect: "error",
+          headers: {
+            Authorization: "Api-Key " + hostKey,
+            "x-project": credentials.folderId,
+            "x-folder-id": credentials.folderId,
+          },
+        }),
+      );
+      expect(result).toMatchObject({ ok: true, added: 1, updated: 1 });
+      expect(JSON.stringify(result)).not.toMatch(
+        /host-only|retired-credential|YANDEX_API_KEY/,
+      );
+      const saved = fs.readFileSync(file, "utf8");
+      expect(saved).not.toMatch(/host-only|retired-credential/);
+      const parsed = yaml ? YAML.parse(saved) : JSON.parse(saved);
+      expect(parsed.models).toHaveLength(2);
+      for (const model of parsed.models) {
+        expect(model.apiKey).toBe("$YANDEX_API_KEY");
+        expect(model.apiBase).toBe(YANDEX_CLOUD_API_BASE);
+      }
+
+      vi.stubEnv("YANDEX_API_KEY", "rotated-credential");
+      const rotated = modelsFetch();
+      const replace = vi.spyOn(fs, "renameSync");
+      const next = await importYandexCloudModels(
+        fromEnvironment,
+        getPath,
+        rotated,
+      );
+      expect(next).toMatchObject({ ok: true, added: 0, updated: 2 });
+      expect(rotated.mock.calls[0][1]?.headers).toHaveProperty(
+        "Authorization",
+        "Api-Key rotated-credential",
+      );
+      expect(fs.readFileSync(file, "utf8")).toBe(saved);
+      expect(replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, "", "   "])(
+    "does not consult the profile or its .env when the host key is missing (%s)",
+    async (missing) => {
+      vi.stubEnv("YANDEX_API_KEY", missing);
+      vi.stubEnv("XYNAPSE_YANDEX_API_KEY", "other-credential");
+      const file = configFile();
+      const root = path.dirname(file);
+      vi.stubEnv("XYNAPSE_GLOBAL_DIR", root);
+      fs.writeFileSync(
+        path.join(root, ".env"),
+        "YANDEX_API_KEY=profile-only\n",
+      );
+      const getPath = vi.fn(() => file);
+      const fetcher = modelsFetch();
+      expect(
+        await importYandexCloudModels(fromEnvironment, getPath, fetcher),
+      ).toEqual({
+        ok: false,
+        message:
+          "YANDEX_API_KEY is not set. Set it in the IDE host environment and restart the editor.",
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(getPath).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { ...fromEnvironment, apiKey: credentials.apiKey },
+    { ...fromEnvironment, apiBase: "https://previous.invalid" },
+    { ...fromEnvironment, variable: "OTHER_TOKEN" },
+    { ...fromEnvironment, useEnvironmentApiKey: "OTHER_TOKEN" },
+    { ...credentials, apiKey: "$YANDEX_API_KEY" },
+    { ...credentials, apiKey: "$OTHER_TOKEN" },
+    { ...credentials, url: "https://previous.invalid" },
+    { ...fromEnvironment, folderId: "test-folder\nother" },
+  ])(
+    "rejects ambiguous or configurable key sources before transport (#%#)",
+    async (input) => {
+      vi.stubEnv("YANDEX_API_KEY", hostKey);
+      const fetcher = modelsFetch();
+      const getPath = vi.fn();
+      const result = await importYandexCloudModels(
+        input as YandexCloudCredentials,
+        getPath,
+        fetcher,
+      );
+      expect(result.ok).toBe(false);
+      expect(JSON.stringify(result)).not.toMatch(
+        /host-only|previous.invalid|OTHER_TOKEN/,
+      );
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(getPath).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects nested environment references and never renders a provider echo", async () => {
+    const getPath = vi.fn();
+    const fetcher = modelsFetch();
+    vi.stubEnv("YANDEX_API_KEY", "$OTHER_TOKEN");
+    expect(
+      (await importYandexCloudModels(fromEnvironment, getPath, fetcher)).ok,
+    ).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.stubEnv("YANDEX_API_KEY", hostKey);
+    for (const response of [
+      modelsFetch([hostKey + "/latest"]),
+      vi.fn<typeof fetch>().mockRejectedValue(new Error(hostKey)),
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response(hostKey, { status: 401 })),
+      vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(hostKey, {
+          status: 307,
+          headers: { Location: "https://previous.invalid" },
+        }),
+      ),
+    ]) {
+      const result = await importYandexCloudModels(
+        fromEnvironment,
+        getPath,
+        response,
+      );
+      expect(result.ok).toBe(false);
+      expect(JSON.stringify(result)).not.toContain(hostKey);
+      expect(response).toHaveBeenCalledTimes(1);
+    }
+    expect(getPath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "Authorization",
+    "X-API-Key",
+    "x-folder-id",
+    "X-PROJECT",
+    "Proxy-Authorization",
+    "Host",
+    "verifySsl",
+  ])(
+    "keeps the original profile untouched with conflicting global %s",
+    async (key) => {
+      vi.stubEnv("YANDEX_API_KEY", hostKey);
+      const requestOptions =
+        key === "verifySsl"
+          ? { verifySsl: false }
+          : { headers: { [key]: "retired-credential" } };
+      const source = YAML.stringify({ models: [], requestOptions });
+      const file = configFile(source);
+      const result = await importYandexCloudModels(
+        fromEnvironment,
+        () => file,
+        modelsFetch(),
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        message: expect.stringContaining("shared requestOptions"),
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /host-only|retired-credential/,
+      );
+      expect(fs.readFileSync(file, "utf8")).toBe(source);
+    },
+  );
+
+  it("preserves corporate proxy authentication, harmless headers and explicit TLS validation", async () => {
+    vi.stubEnv("YANDEX_API_KEY", hostKey);
+    const requestOptions = {
+      proxy: "http://synthetic:proxy-password@proxy.invalid:8080",
+      headers: { "User-Agent": "Xynapse", "X-Custom": "marker" },
+      verifySsl: true,
+    };
+    const file = configFile(YAML.stringify({ models: [], requestOptions }));
+    const result = await importYandexCloudModels(
+      fromEnvironment,
+      () => file,
+      modelsFetch(),
+    );
+    expect(result).toMatchObject({ ok: true, usesProxy: true });
+    expect(JSON.stringify(result)).not.toMatch(
+      /host-only|proxy-password|proxy.invalid/,
+    );
+    expect(YAML.parse(fs.readFileSync(file, "utf8")).requestOptions).toEqual(
+      requestOptions,
+    );
+  });
+
+  it("leaves lookalike providers and custom transports intact and reuses a separate official entry", async () => {
+    vi.stubEnv("YANDEX_API_KEY", hostKey);
+    const original = {
+      name: "DeepSeek V4 Flash",
+      provider: "yandex_gpt",
+      apiKey: "retired-credential",
+      model: "gpt://test-folder/deepseek-v4-flash/latest",
+      apiBase: "https://ai.api.cloud.yandex.net.previous.invalid/v1",
+    };
+    const models = [
+      original,
+      {
+        ...original,
+        name: "Other",
+        provider: "not-yandex",
+        apiBase: YANDEX_CLOUD_API_BASE,
+      },
+      {
+        ...original,
+        name: "Hidden",
+        apiBase: YANDEX_CLOUD_API_BASE,
+        requestOptions: {
+          headers: { AUTHORIZATION: "Bearer retired-credential" },
+        },
+      },
+      {
+        ...original,
+        name: "Duplicate",
+        apiBase: YANDEX_CLOUD_API_BASE,
+        requestOptions: { headers: { "X-Custom": "retired-credential" } },
+      },
+      {
+        ...original,
+        name: "Alternate",
+        apiBase: YANDEX_CLOUD_API_BASE,
+        actualApiKey: "retired-credential",
+      },
+    ];
+    const file = configFile(YAML.stringify({ models }));
+    for (const added of [1, 0]) {
+      const result = await importYandexCloudModels(
+        fromEnvironment,
+        () => file,
+        modelsFetch([ids[0]]),
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        added,
+        updated: 1 - added,
+        preserved: 4,
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /host-only|retired-credential|previous.invalid/,
+      );
+      const saved = YAML.parse(fs.readFileSync(file, "utf8")).models;
+      expect(saved.slice(0, models.length)).toEqual(models);
+      expect(saved).toHaveLength(models.length + 1);
+      expect(saved.at(-1)).toMatchObject({
+        name: "DeepSeek V4 Flash (Yandex Cloud 2)",
+        apiBase: YANDEX_CLOUD_API_BASE,
+        apiKey: "$YANDEX_API_KEY",
+      });
+      expect(JSON.stringify(saved.at(-1))).not.toMatch(
+        /host-only|retired-credential|headers|actualApiKey/,
+      );
+    }
+  });
+
+  it("does not choose between two manually named profiles for the same model", async () => {
+    vi.stubEnv("YANDEX_API_KEY", hostKey);
+    const models = ["Personal", "Team"].map((name) => ({
+      name,
+      model: "gpt://test-folder/deepseek-v4-flash/latest",
+      provider: "yandex_gpt",
+      apiBase: YANDEX_CLOUD_API_BASE,
+      apiKey: name + "-retired",
+    }));
+    const file = configFile(YAML.stringify({ models }));
+    for (const added of [1, 0]) {
+      const result = await importYandexCloudModels(
+        fromEnvironment,
+        () => file,
+        modelsFetch([ids[0]]),
+      );
+      expect(result).toMatchObject({ ok: true, added, preserved: 2 });
+      const saved = YAML.parse(fs.readFileSync(file, "utf8")).models;
+      expect(saved.slice(0, 2)).toEqual(models);
+      expect(saved).toHaveLength(3);
+      expect(saved[2]).toMatchObject({
+        name: "DeepSeek V4 Flash",
+        apiKey: "$YANDEX_API_KEY",
+      });
+    }
+  });
 });
 
 describe("Yandex Cloud bulk import", () => {
@@ -60,6 +427,9 @@ describe("Yandex Cloud bulk import", () => {
         { id: "gpt://another-folder/private/latest" },
         { id: "emb://test-folder/text-embeddings/latest" },
         { id: "gpt://test-folder/invalid model/latest" },
+        { id: "gpt://test-folder/invalid//latest" },
+        { id: "gpt://test-folder/invalid/" },
+        { id: "gpt://test-folder/../latest" },
         null,
       ],
     };

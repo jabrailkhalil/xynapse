@@ -72,9 +72,6 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
           environmentProvider?: string;
           environmentModel?: string;
           environmentModelTitle?: string;
-          environmentApiKey?: string;
-          environmentBaseUrl?: string;
-          environmentFolderId?: string;
           permissionMode?:
             | "default"
             | "plan"
@@ -125,6 +122,7 @@ export type ToIdeFromWebviewProtocol = ToIdeFromWebviewOrCoreProtocol & {
         task: string;
         model?: string;
         exitCode?: number | null;
+        incomplete?: boolean;
         route?: string;
         createdAt?: string;
         updatedAt?: string;

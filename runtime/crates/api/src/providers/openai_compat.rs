@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -8,18 +8,23 @@ use serde_json::{json, Value};
 use crate::error::ApiError;
 use crate::http_client::build_http_client_or_default;
 use crate::types::{
-    ContentBlockDelta, ContentBlockDeltaEvent, ContentBlockStartEvent, ContentBlockStopEvent,
-    InputContentBlock, InputMessage, MessageDelta, MessageDeltaEvent, MessageRequest,
-    MessageResponse, MessageStartEvent, MessageStopEvent, OutputContentBlock, StreamEvent,
-    ToolChoice, ToolDefinition, ToolResultContentBlock, Usage,
+    InputContentBlock, InputMessage, MessageRequest, MessageResponse, OutputContentBlock,
+    StreamEvent, ToolChoice, ToolDefinition, ToolResultContentBlock, Usage,
 };
 
-use super::{preflight_message_request, Provider, ProviderFuture};
+use super::{preflight_message_request, read_env_non_empty, Provider, ProviderFuture};
+
+mod stream;
+use stream::StreamState;
+
+#[cfg(test)]
+#[path = "openai_compat/tests.rs"]
+mod wire_tests;
 
 pub const DEFAULT_XAI_BASE_URL: &str = "https://api.x.ai/v1";
 pub const DEFAULT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
 pub const DEFAULT_DASHSCOPE_BASE_URL: &str = "https://dashscope.aliyuncs.com/compatible-mode/v1";
-pub const DEFAULT_YANDEX_BASE_URL: &str = "https://llm.api.cloud.yandex.net/v1";
+pub const DEFAULT_YANDEX_BASE_URL: &str = "https://ai.api.cloud.yandex.net/v1";
 const REQUEST_ID_HEADER: &str = "request-id";
 const ALT_REQUEST_ID_HEADER: &str = "x-request-id";
 const DEFAULT_INITIAL_BACKOFF: Duration = Duration::from_secs(1);
@@ -192,7 +197,7 @@ impl OpenAiCompatClient {
         // full deserialization so the user sees the actual error, not a cryptic
         // "missing field 'id'" parse failure.
         if let Ok(raw) = serde_json::from_str::<serde_json::Value>(&body) {
-            if let Some(err_obj) = raw.get("error") {
+            if let Some(err_obj) = raw.get("error").filter(|value| !value.is_null()) {
                 let msg = err_obj
                     .get("message")
                     .and_then(|m| m.as_str())
@@ -201,7 +206,7 @@ impl OpenAiCompatClient {
                 let code = err_obj
                     .get("code")
                     .and_then(serde_json::Value::as_u64)
-                    .map(|c| c as u16);
+                    .and_then(|code| u16::try_from(code).ok());
                 return Err(ApiError::Api {
                     status: reqwest::StatusCode::from_u16(code.unwrap_or(400))
                         .unwrap_or(reqwest::StatusCode::BAD_REQUEST),
@@ -407,27 +412,42 @@ impl MessageStream {
     }
 
     pub async fn next_event(&mut self) -> Result<Option<StreamEvent>, ApiError> {
+        let result = self.read_event().await;
+        if result.is_err() {
+            self.done = true;
+        }
+        result
+    }
+
+    async fn read_event(&mut self) -> Result<Option<StreamEvent>, ApiError> {
         loop {
             if let Some(event) = self.pending.pop_front() {
                 return Ok(Some(event));
             }
 
+            self.parser.decoder.check_error()?;
             if self.done {
-                self.pending.extend(self.state.finish()?);
-                if let Some(event) = self.pending.pop_front() {
-                    return Ok(Some(event));
-                }
                 return Ok(None);
             }
 
-            match self.response.chunk().await? {
-                Some(chunk) => {
-                    for parsed in self.parser.push(&chunk)? {
-                        self.pending.extend(self.state.ingest_chunk(parsed)?);
+            let chunks = match self.response.chunk().await? {
+                Some(chunk) => self.parser.push(&chunk)?,
+                None => self.parser.finish()?,
+            };
+            for parsed in chunks {
+                match self.state.ingest_chunk(parsed) {
+                    Ok(events) => self.pending.extend(events),
+                    Err(error) => {
+                        self.parser.decoder.defer(error);
+                        break;
                     }
                 }
-                None => {
-                    self.done = true;
+            }
+            if self.parser.decoder.is_done() {
+                self.done = true;
+                match self.state.finish() {
+                    Ok(events) => self.pending.extend(events),
+                    Err(error) => self.parser.decoder.defer(error),
                 }
             }
         }
@@ -436,7 +456,7 @@ impl MessageStream {
 
 #[derive(Debug, Default)]
 struct OpenAiSseParser {
-    buffer: Vec<u8>,
+    decoder: crate::sse::decoder::SseDecoder,
     provider: String,
     model: String,
 }
@@ -444,324 +464,25 @@ struct OpenAiSseParser {
 impl OpenAiSseParser {
     fn with_context(provider: impl Into<String>, model: impl Into<String>) -> Self {
         Self {
-            buffer: Vec::new(),
             provider: provider.into(),
             model: model.into(),
+            ..Self::default()
         }
     }
 
     fn push(&mut self, chunk: &[u8]) -> Result<Vec<ChatCompletionChunk>, ApiError> {
-        self.buffer.extend_from_slice(chunk);
-        let mut events = Vec::new();
-
-        while let Some(frame) = next_sse_frame(&mut self.buffer) {
-            if let Some(event) = parse_sse_frame(&frame, &self.provider, &self.model)? {
-                events.push(event);
-            }
-        }
-
-        Ok(events)
-    }
-}
-
-#[allow(clippy::struct_excessive_bools)]
-#[derive(Debug)]
-struct StreamState {
-    model: String,
-    message_started: bool,
-    text_started: bool,
-    text_finished: bool,
-    finished: bool,
-    stop_reason: Option<String>,
-    usage: Option<Usage>,
-    tool_calls: BTreeMap<u32, ToolCallState>,
-    thinking_started: bool,
-    thinking_finished: bool,
-}
-
-impl StreamState {
-    fn new(model: String) -> Self {
-        Self {
-            model,
-            message_started: false,
-            text_started: false,
-            text_finished: false,
-            finished: false,
-            stop_reason: None,
-            usage: None,
-            tool_calls: BTreeMap::new(),
-            thinking_started: false,
-            thinking_finished: false,
-        }
+        let frames = self.decoder.push(chunk)?;
+        self.parse(frames)
     }
 
-    #[allow(clippy::too_many_lines)]
-    fn ingest_chunk(&mut self, chunk: ChatCompletionChunk) -> Result<Vec<StreamEvent>, ApiError> {
-        let mut events = Vec::new();
-        if !self.message_started {
-            self.message_started = true;
-            events.push(StreamEvent::MessageStart(MessageStartEvent {
-                message: MessageResponse {
-                    id: chunk.id.clone(),
-                    kind: "message".to_string(),
-                    role: "assistant".to_string(),
-                    content: Vec::new(),
-                    model: chunk.model.clone().unwrap_or_else(|| self.model.clone()),
-                    stop_reason: None,
-                    stop_sequence: None,
-                    usage: Usage {
-                        input_tokens: 0,
-                        cache_creation_input_tokens: 0,
-                        cache_read_input_tokens: 0,
-                        output_tokens: 0,
-                    },
-                    request_id: None,
-                },
-            }));
-        }
-
-        if let Some(usage) = chunk.usage {
-            self.usage = Some(Usage {
-                input_tokens: usage.prompt_tokens,
-                cache_creation_input_tokens: 0,
-                cache_read_input_tokens: 0,
-                output_tokens: usage.completion_tokens,
-            });
-        }
-
-        for choice in chunk.choices {
-            // Handle reasoning/thinking from various provider fields
-            if let Some(reasoning) = choice
-                .delta
-                .reasoning_content
-                .filter(|value| !value.is_empty())
-                .or(choice.delta.reasoning.filter(|value| !value.is_empty()))
-                .or(choice
-                    .delta
-                    .thinking
-                    .and_then(|t| t.content)
-                    .filter(|value| !value.is_empty()))
-            {
-                if !self.thinking_started {
-                    self.thinking_started = true;
-                    events.push(StreamEvent::ContentBlockStart(ContentBlockStartEvent {
-                        index: 0,
-                        content_block: OutputContentBlock::Thinking {
-                            thinking: String::new(),
-                            signature: None,
-                        },
-                    }));
-                }
-                events.push(StreamEvent::ContentBlockDelta(ContentBlockDeltaEvent {
-                    index: 0,
-                    delta: ContentBlockDelta::ThinkingDelta {
-                        thinking: reasoning,
-                    },
-                }));
-            }
-
-            if let Some(content) = choice.delta.content.filter(|value| !value.is_empty()) {
-                self.close_thinking(&mut events);
-                if !self.text_started {
-                    self.text_started = true;
-                    events.push(StreamEvent::ContentBlockStart(ContentBlockStartEvent {
-                        index: self.text_block_index(),
-                        content_block: OutputContentBlock::Text {
-                            text: String::new(),
-                        },
-                    }));
-                }
-                events.push(StreamEvent::ContentBlockDelta(ContentBlockDeltaEvent {
-                    index: self.text_block_index(),
-                    delta: ContentBlockDelta::TextDelta { text: content },
-                }));
-            }
-
-            for tool_call in choice.delta.tool_calls {
-                self.close_thinking(&mut events);
-                let tool_index_offset = self.tool_index_offset();
-                let state = self.tool_calls.entry(tool_call.index).or_default();
-                state.apply(tool_call);
-                let block_index = state.block_index(tool_index_offset);
-                if !state.started {
-                    if let Some(start_event) = state.start_event(tool_index_offset)? {
-                        state.started = true;
-                        events.push(StreamEvent::ContentBlockStart(start_event));
-                    } else {
-                        continue;
-                    }
-                }
-                if let Some(delta_event) = state.delta_event(tool_index_offset) {
-                    events.push(StreamEvent::ContentBlockDelta(delta_event));
-                }
-                if choice.finish_reason.as_deref() == Some("tool_calls") && !state.stopped {
-                    state.stopped = true;
-                    events.push(StreamEvent::ContentBlockStop(ContentBlockStopEvent {
-                        index: block_index,
-                    }));
-                }
-            }
-
-            if let Some(finish_reason) = choice.finish_reason {
-                self.stop_reason = Some(normalize_finish_reason(&finish_reason));
-                if finish_reason == "tool_calls" {
-                    let tool_index_offset = self.tool_index_offset();
-                    for state in self.tool_calls.values_mut() {
-                        if state.started && !state.stopped {
-                            state.stopped = true;
-                            events.push(StreamEvent::ContentBlockStop(ContentBlockStopEvent {
-                                index: state.block_index(tool_index_offset),
-                            }));
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(events)
+    fn finish(&mut self) -> Result<Vec<ChatCompletionChunk>, ApiError> {
+        let frames = self.decoder.finish()?;
+        self.parse(frames)
     }
 
-    fn finish(&mut self) -> Result<Vec<StreamEvent>, ApiError> {
-        if self.finished {
-            return Ok(Vec::new());
-        }
-        self.finished = true;
-
-        let mut events = Vec::new();
-        self.close_thinking(&mut events);
-        if self.text_started && !self.text_finished {
-            self.text_finished = true;
-            events.push(StreamEvent::ContentBlockStop(ContentBlockStopEvent {
-                index: self.text_block_index(),
-            }));
-        }
-
-        let tool_index_offset = self.tool_index_offset();
-        for state in self.tool_calls.values_mut() {
-            if !state.started {
-                if let Some(start_event) = state.start_event(tool_index_offset)? {
-                    state.started = true;
-                    events.push(StreamEvent::ContentBlockStart(start_event));
-                    if let Some(delta_event) = state.delta_event(tool_index_offset) {
-                        events.push(StreamEvent::ContentBlockDelta(delta_event));
-                    }
-                }
-            }
-            if state.started && !state.stopped {
-                state.stopped = true;
-                events.push(StreamEvent::ContentBlockStop(ContentBlockStopEvent {
-                    index: state.block_index(tool_index_offset),
-                }));
-            }
-        }
-
-        if self.message_started {
-            events.push(StreamEvent::MessageDelta(MessageDeltaEvent {
-                delta: MessageDelta {
-                    stop_reason: Some(
-                        self.stop_reason
-                            .clone()
-                            .unwrap_or_else(|| "end_turn".to_string()),
-                    ),
-                    stop_sequence: None,
-                },
-                usage: self.usage.clone().unwrap_or(Usage {
-                    input_tokens: 0,
-                    cache_creation_input_tokens: 0,
-                    cache_read_input_tokens: 0,
-                    output_tokens: 0,
-                }),
-            }));
-            events.push(StreamEvent::MessageStop(MessageStopEvent {}));
-        }
-        Ok(events)
-    }
-
-    fn close_thinking(&mut self, events: &mut Vec<StreamEvent>) {
-        if self.thinking_started && !self.thinking_finished {
-            self.thinking_finished = true;
-            events.push(StreamEvent::ContentBlockStop(ContentBlockStopEvent {
-                index: 0,
-            }));
-        }
-    }
-
-    const fn text_block_index(&self) -> u32 {
-        if self.thinking_started {
-            1
-        } else {
-            0
-        }
-    }
-
-    const fn tool_index_offset(&self) -> u32 {
-        if self.thinking_started {
-            2
-        } else {
-            1
-        }
-    }
-}
-
-#[derive(Debug, Default)]
-struct ToolCallState {
-    openai_index: u32,
-    id: Option<String>,
-    name: Option<String>,
-    arguments: String,
-    emitted_len: usize,
-    started: bool,
-    stopped: bool,
-}
-
-impl ToolCallState {
-    fn apply(&mut self, tool_call: DeltaToolCall) {
-        self.openai_index = tool_call.index;
-        if let Some(id) = tool_call.id {
-            self.id = Some(id);
-        }
-        if let Some(name) = tool_call.function.name {
-            self.name = Some(name);
-        }
-        if let Some(arguments) = tool_call.function.arguments {
-            self.arguments.push_str(&arguments);
-        }
-    }
-
-    const fn block_index(&self, offset: u32) -> u32 {
-        self.openai_index + offset
-    }
-
-    #[allow(clippy::unnecessary_wraps)]
-    fn start_event(&self, offset: u32) -> Result<Option<ContentBlockStartEvent>, ApiError> {
-        let Some(name) = self.name.clone() else {
-            return Ok(None);
-        };
-        let id = self
-            .id
-            .clone()
-            .unwrap_or_else(|| format!("tool_call_{}", self.openai_index));
-        Ok(Some(ContentBlockStartEvent {
-            index: self.block_index(offset),
-            content_block: OutputContentBlock::ToolUse {
-                id,
-                name,
-                input: json!({}),
-            },
-        }))
-    }
-
-    fn delta_event(&mut self, offset: u32) -> Option<ContentBlockDeltaEvent> {
-        if self.emitted_len >= self.arguments.len() {
-            return None;
-        }
-        let delta = self.arguments[self.emitted_len..].to_string();
-        self.emitted_len = self.arguments.len();
-        Some(ContentBlockDeltaEvent {
-            index: self.block_index(offset),
-            delta: ContentBlockDelta::InputJsonDelta {
-                partial_json: delta,
-            },
+    fn parse(&mut self, frames: Vec<String>) -> Result<Vec<ChatCompletionChunk>, ApiError> {
+        self.decoder.parse(frames, |payload| {
+            parse_sse_payload(payload, &self.provider, &self.model)
         })
     }
 }
@@ -778,6 +499,7 @@ struct ChatCompletionResponse {
 
 #[derive(Debug, Deserialize)]
 struct ChatChoice {
+    index: Option<u32>,
     message: ChatMessage,
     #[serde(default)]
     finish_reason: Option<String>,
@@ -792,7 +514,7 @@ struct ChatMessage {
     reasoning_content: Option<String>,
     #[serde(default)]
     reasoning: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_as_empty_vec")]
     tool_calls: Vec<ResponseToolCall>,
 }
 
@@ -830,6 +552,8 @@ struct ChatCompletionChunk {
 
 #[derive(Debug, Deserialize)]
 struct ChunkChoice {
+    index: Option<u32>,
+    #[serde(default)]
     delta: ChunkDelta,
     #[serde(default)]
     finish_reason: Option<String>,
@@ -857,8 +581,7 @@ struct ThinkingDelta {
 
 #[derive(Debug, Deserialize)]
 struct DeltaToolCall {
-    #[serde(default)]
-    index: u32,
+    index: Option<u32>,
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
@@ -1316,13 +1039,12 @@ fn normalize_response(
     model: &str,
     response: ChatCompletionResponse,
 ) -> Result<MessageResponse, ApiError> {
-    let choice = response
-        .choices
-        .into_iter()
-        .next()
-        .ok_or(ApiError::InvalidSseFrame(
-            "chat completion response missing choices",
-        ))?;
+    let choice = first_choice(response.choices, |choice| choice.index)?.ok_or(
+        ApiError::InvalidSseFrame("chat completion missing choice zero"),
+    )?;
+    if choice.message.role != "assistant" {
+        return Err(ApiError::InvalidSseFrame("expected an assistant response"));
+    }
     let mut content = Vec::new();
     if let Some(thinking) = choice
         .message
@@ -1339,11 +1061,19 @@ fn normalize_response(
     if let Some(text) = choice.message.content.filter(|value| !value.is_empty()) {
         content.push(OutputContentBlock::Text { text });
     }
+    let requests_tools = choice.finish_reason.as_deref() == Some("tool_calls");
+    if requests_tools == choice.message.tool_calls.is_empty() {
+        return Err(ApiError::InvalidSseFrame(
+            "tool group missing or not confirmed",
+        ));
+    }
+    let mut ids = HashSet::new();
     for tool_call in choice.message.tool_calls {
+        validate_tool_identity(&tool_call.id, &tool_call.function.name, &mut ids)?;
         content.push(OutputContentBlock::ToolUse {
             id: tool_call.id,
             name: tool_call.function.name,
-            input: parse_tool_arguments(&tool_call.function.arguments),
+            input: parse_tool_arguments(&tool_call.function.arguments)?,
         });
     }
 
@@ -1373,59 +1103,55 @@ fn normalize_response(
     })
 }
 
-fn parse_tool_arguments(arguments: &str) -> Value {
-    serde_json::from_str(arguments).unwrap_or_else(|_| json!({ "raw": arguments }))
+/// A request selects one answer. A provider may still return multiple choices,
+/// in any order. Never merge another answer into the first one's tool arguments.
+fn first_choice<T>(
+    choices: Vec<T>,
+    index: impl Fn(&T) -> Option<u32>,
+) -> Result<Option<T>, ApiError> {
+    let single = choices.len() == 1;
+    let mut first = None;
+    for choice in choices {
+        match index(&choice) {
+            Some(0) if first.is_some() => {
+                return Err(ApiError::InvalidSseFrame("duplicate choice zero"))
+            }
+            None if !single => return Err(ApiError::InvalidSseFrame("ambiguous unindexed choice")),
+            Some(0) | None => first = Some(choice),
+            Some(_) => (),
+        }
+    }
+    Ok(first)
 }
 
-fn next_sse_frame(buffer: &mut Vec<u8>) -> Option<String> {
-    let separator = buffer
-        .windows(2)
-        .position(|window| window == b"\n\n")
-        .map(|position| (position, 2))
-        .or_else(|| {
-            buffer
-                .windows(4)
-                .position(|window| window == b"\r\n\r\n")
-                .map(|position| (position, 4))
-        })?;
-
-    let (position, separator_len) = separator;
-    let frame = buffer.drain(..position + separator_len).collect::<Vec<_>>();
-    let frame_len = frame.len().saturating_sub(separator_len);
-    Some(String::from_utf8_lossy(&frame[..frame_len]).into_owned())
+fn validate_tool_identity(id: &str, name: &str, ids: &mut HashSet<String>) -> Result<(), ApiError> {
+    if id.trim().is_empty() || name.trim().is_empty() || !ids.insert(id.to_owned()) {
+        return Err(ApiError::InvalidSseFrame(
+            "missing or duplicate tool identity",
+        ));
+    }
+    Ok(())
 }
 
-fn parse_sse_frame(
-    frame: &str,
+fn parse_tool_arguments(arguments: &str) -> Result<Value, ApiError> {
+    serde_json::from_str::<Value>(arguments)
+        .ok()
+        .filter(Value::is_object)
+        .ok_or(ApiError::InvalidSseFrame(
+            "tool arguments must be a complete JSON object",
+        ))
+}
+
+fn parse_sse_payload(
+    payload: String,
     provider: &str,
     model: &str,
-) -> Result<Option<ChatCompletionChunk>, ApiError> {
-    let trimmed = frame.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-
-    let mut data_lines = Vec::new();
-    for line in trimmed.lines() {
-        if line.starts_with(':') {
-            continue;
-        }
-        if let Some(data) = line.strip_prefix("data:") {
-            data_lines.push(data.trim_start());
-        }
-    }
-    if data_lines.is_empty() {
-        return Ok(None);
-    }
-    let payload = data_lines.join("\n");
-    if payload == "[DONE]" {
-        return Ok(None);
-    }
+) -> Result<ChatCompletionChunk, ApiError> {
     // Some backends embed an error object in a data: frame instead of using an
     // HTTP error status. Surface the error message directly rather than letting
     // ChatCompletionChunk deserialization fail with a cryptic 'missing field' error.
     if let Ok(raw) = serde_json::from_str::<serde_json::Value>(&payload) {
-        if let Some(err_obj) = raw.get("error") {
+        if let Some(err_obj) = raw.get("error").filter(|value| !value.is_null()) {
             let msg = err_obj
                 .get("message")
                 .and_then(|m| m.as_str())
@@ -1434,7 +1160,7 @@ fn parse_sse_frame(
             let code = err_obj
                 .get("code")
                 .and_then(serde_json::Value::as_u64)
-                .map(|c| c as u16);
+                .and_then(|code| u16::try_from(code).ok());
             let status = reqwest::StatusCode::from_u16(code.unwrap_or(400))
                 .unwrap_or(reqwest::StatusCode::BAD_REQUEST);
             return Err(ApiError::Api {
@@ -1445,23 +1171,14 @@ fn parse_sse_frame(
                     .map(str::to_owned),
                 message: Some(msg),
                 request_id: None,
-                body: payload.clone(),
+                body: payload,
                 retryable: false,
                 suggested_action: suggested_action_for_status(status),
             });
         }
     }
     serde_json::from_str::<ChatCompletionChunk>(&payload)
-        .map(Some)
         .map_err(|error| ApiError::json_deserialize(provider, model, &payload, error))
-}
-
-fn read_env_non_empty(key: &str) -> Result<Option<String>, ApiError> {
-    match std::env::var(key) {
-        Ok(value) if !value.is_empty() => Ok(Some(value)),
-        Ok(_) | Err(std::env::VarError::NotPresent) => Ok(super::dotenv_value(key)),
-        Err(error) => Err(ApiError::from(error)),
-    }
 }
 
 #[must_use]
@@ -1496,6 +1213,7 @@ fn request_id_from_headers(headers: &reqwest::header::HeaderMap) -> Option<Strin
 
 async fn expect_success(response: reqwest::Response) -> Result<reqwest::Response, ApiError> {
     let status = response.status();
+    crate::http_client::check_provider_status(status)?;
     if status.is_success() {
         return Ok(response);
     }
@@ -1565,6 +1283,67 @@ impl StringExt for String {
 
 #[cfg(test)]
 mod tests {
+    fn terminal_reason(bytes: &[u8]) -> Option<String> {
+        let mut parser = super::OpenAiSseParser::with_context("local", "sample");
+        let mut state = super::StreamState::new("sample".into());
+        for byte in bytes {
+            for value in parser.push(&[*byte]).unwrap() {
+                state.ingest_chunk(value).unwrap();
+            }
+        }
+        for value in parser.finish().unwrap() {
+            state.ingest_chunk(value).unwrap();
+        }
+        let events = state.finish().unwrap();
+        assert!(state.finish().unwrap().is_empty());
+        events
+            .into_iter()
+            .find_map(|event| match event {
+                crate::types::StreamEvent::MessageDelta(e) => Some(e.delta.stop_reason),
+                _ => None,
+            })
+            .expect("one terminal metadata record")
+    }
+
+    #[test]
+    fn stream_requires_explicit_stop_even_with_done_sentinel() {
+        let token = "data: {\"choices\":[{\"delta\":{\"content\":\"текст 🪐\"}}]}";
+        assert_eq!(terminal_reason(token.as_bytes()), None);
+        assert_eq!(
+            terminal_reason(format!("{token}\r\n\r\ndata: [DONE]\n\n").as_bytes()),
+            None
+        );
+        let stop = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}";
+        assert_eq!(
+            terminal_reason(format!("{token}\n\n{stop}").as_bytes()).as_deref(),
+            Some("end_turn")
+        );
+        for reason in ["length", "content_filter", "tool_calls", "other"] {
+            let event = stop.replace("stop", reason);
+            let expected = super::normalize_finish_reason(reason);
+            let tools = if reason == "tool_calls" {
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"id\":\"fixture\",\"function\":{\"name\":\"read\",\"arguments\":\"{}\"}}]}}]}\n\n"
+            } else {
+                ""
+            };
+            let message =
+                format!("{token}\r\r{tools}{event}\r\n\r\n{stop}\n\ndata: [DONE]\n\ndata: BAD\n\n");
+            assert_eq!(terminal_reason(message.as_bytes()), Some(expected));
+        }
+    }
+
+    #[test]
+    fn malformed_tail_and_embedded_error_are_reported() {
+        let mut parser = super::OpenAiSseParser::with_context("local", "sample");
+        parser.push(b"data: {\"choices\":").unwrap();
+        assert!(parser.finish().is_err());
+        let mut parser = super::OpenAiSseParser::with_context("local", "sample");
+        let invalid = b"data: {\"error\":{\"code\":429,\"message\":\"busy\"}}\n\n";
+        assert!(
+            matches!(parser.push(invalid), Err(crate::error::ApiError::Api { status, .. }) if status.as_u16() == 429)
+        );
+    }
+
     use super::{
         build_chat_completion_request, chat_completions_endpoint, is_reasoning_model,
         normalize_finish_reason, openai_tool_choice, parse_tool_arguments, OpenAiCompatClient,
@@ -1739,12 +1518,14 @@ mod tests {
     }
 
     #[test]
-    fn parses_tool_arguments_fallback() {
+    fn rejects_invalid_tool_arguments_instead_of_inventing_a_raw_field() {
         assert_eq!(
-            parse_tool_arguments("{\"city\":\"Paris\"}"),
+            parse_tool_arguments("{\"city\":\"Paris\"}").unwrap(),
             json!({"city": "Paris"})
         );
-        assert_eq!(parse_tool_arguments("not-json"), json!({"raw": "not-json"}));
+        for value in ["", "not-json", "{", "[]", "true", "42", "null", "{}{}"] {
+            assert!(parse_tool_arguments(value).is_err());
+        }
     }
 
     #[test]

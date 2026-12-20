@@ -6,9 +6,15 @@ import {
   PromptLog,
 } from "core";
 import { describe, expect, it, vi } from "vitest";
-import { createMockStore, getEmptyRootState } from "../../util/test/mockStore";
+import { createMockStore } from "../../util/test/mockStore";
+import { setIsGatheringContext } from "../slices/sessionSlice";
+import type { AppThunkDispatch, RootState } from "../store";
+import { cancelStream } from "./cancelStream";
 import { streamResponseThunk } from "./streamResponse";
-import { stabilizeSymbolUpdateActionOrder } from "./streamResponseTestUtils";
+import {
+  getRootStateWithXynapse,
+  stabilizeSymbolUpdateActionOrder,
+} from "./streamResponseTestUtils";
 
 // Mock external dependencies only - let selectors run naturally
 // Removed: modelSupportsNativeTools - let it run naturally
@@ -42,25 +48,15 @@ vi.mock(
   }),
 );
 
-import { ModelDescription } from "core";
 import { serializeTool } from "core/tools";
 import { grepSearchTool } from "core/tools/definitions";
 import posthog from "posthog-js";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
-import { RootState } from "../store";
 
 const mockGetBaseSystemMessage = vi.mocked(getBaseSystemMessage);
 
 const mockPosthog = vi.mocked(posthog);
 const mockResolveEditorContent = vi.mocked(resolveEditorContent);
-
-const mockXynapseModel: ModelDescription = {
-  title: "Claude 3.5 Sonnet",
-  model: "claude-3-5-sonnet-20241022",
-  provider: "anthropic",
-  underlyingProviderName: "anthropic",
-  completionOptions: { reasoningBudgetTokens: 2048 },
-};
 
 // Mock editor state (what user types in the input)
 const mockEditorState: JSONContent = {
@@ -79,23 +75,6 @@ const mockModifiers: InputModifiers = {
   noContext: false,
 };
 
-export function getRootStateWithXynapse(): RootState {
-  const state = getEmptyRootState();
-  return {
-    ...state,
-    config: {
-      ...state.config,
-      config: {
-        ...state.config.config,
-        selectedModelByRole: {
-          ...state.config.config.selectedModelByRole,
-          chat: mockXynapseModel,
-        },
-      },
-    },
-  };
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   // Default mock for resolveEditorContent (can be overridden in individual tests)
@@ -110,7 +89,299 @@ beforeEach(() => {
   mockGetBaseSystemMessage.mockReturnValue("You are a helpful assistant.");
 });
 
+function gate() {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { wait, release };
+}
+
+function cancellationFixture() {
+  const state = getRootStateWithXynapse();
+  state.session.mode = "full";
+  state.session.id = "cancel-fixture";
+  const store = createMockStore(state);
+  const dispatch = store.dispatch as AppThunkDispatch;
+  const submit = () =>
+    dispatch(
+      streamResponseThunk({
+        editorState: mockEditorState,
+        modifiers: mockModifiers,
+      }),
+    );
+  const session = () => (store.getState() as RootState).session;
+  const stream = vi.spyOn(store.mockIdeMessenger, "llmStreamChat");
+  return { store, dispatch, submit, session, stream };
+}
+
+describe("stream ownership across cancellation", () => {
+  it("does not overwrite a newer interrupted turn when a previous title arrives late", async () => {
+    const { store, dispatch, submit, session, stream } = cancellationFixture();
+    const titleRequested = gate();
+    const titleResult = gate();
+    const nextStarted = gate();
+    const nextResult = gate();
+    const snapshots: number[] = [];
+    store.mockIdeMessenger.responseHandlers["chatDescriber/describe"] =
+      async () => {
+        titleRequested.release();
+        await titleResult.wait;
+        return "Title from an earlier turn";
+      };
+    store.mockIdeMessenger.responseHandlers["history/save"] = async (item) => {
+      snapshots.push(item.history.length);
+    };
+    stream.mockImplementationOnce(async function* () {
+      yield [{ role: "assistant", content: "first" }];
+      return undefined;
+    });
+    stream.mockImplementationOnce(async function* () {
+      yield [{ role: "assistant", content: "second" }];
+      nextStarted.release();
+      await nextResult.wait;
+      return undefined;
+    });
+
+    const first = submit();
+    await titleRequested.wait;
+    expect(session().isStreaming).toBe(false);
+    const second = submit();
+    await nextStarted.wait;
+    await dispatch(cancelStream());
+    nextResult.release();
+    await second;
+    titleResult.release();
+    await first;
+    expect(snapshots).toEqual([4]);
+    expect(session().title).not.toBe("Title from an earlier turn");
+    expect(session().history.at(-1)?.message.content).toBe("second");
+  });
+
+  it("saves only the partial answer at Stop and never generates its title", async () => {
+    const { store, dispatch, submit, session, stream } = cancellationFixture();
+    const request = vi.spyOn(store.mockIdeMessenger, "request");
+    const partial = gate();
+    const rest = gate();
+    stream.mockImplementationOnce(async function* () {
+      yield [{ role: "assistant", content: "already visible" }];
+      partial.release();
+      await rest.wait;
+      yield [{ role: "assistant", content: "late" }];
+      return undefined;
+    });
+    const pending = submit();
+    await partial.wait;
+    await dispatch(cancelStream());
+    await pending;
+    rest.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const saves = request.mock.calls.filter(([kind]) => kind === "history/save");
+    expect(saves).toHaveLength(1);
+    expect(saves[0][1]).toMatchObject({
+      sessionId: session().id,
+      history: session().history,
+    });
+    expect(session().history.at(-1)?.message.content).toBe("already visible");
+    expect(
+      request.mock.calls.some(([kind]) => kind === "chatDescriber/describe"),
+    ).toBe(false);
+  });
+
+  it.each(["bvc", "council"])(
+    "does not send /%s after Stop during context lookup",
+    async (name) => {
+      const { store, dispatch, submit, session, stream } = cancellationFixture();
+      const entered = gate();
+      const context = gate();
+      mockResolveEditorContent.mockImplementationOnce(async ({ dispatch }) => {
+        entered.release();
+        await context.wait;
+        dispatch(setIsGatheringContext(false));
+        return {
+          selectedContextItems: [],
+          selectedCode: [],
+          content: "old command",
+          legacyCommandWithInput: {
+            command: {
+              name,
+              description: "Plan",
+              source: "built-in-legacy",
+              isLegacy: true,
+            },
+            input: "old command",
+          },
+        };
+      });
+      const old = submit();
+      await entered.wait;
+      await dispatch(cancelStream());
+      await old; // A context provider can ignore cancellation indefinitely.
+      const replacement = session().streamAborter;
+      const before = session().history;
+      store.clearActions();
+      context.release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(stream).not.toHaveBeenCalled();
+      expect(session().history).toBe(before);
+      expect(session().isStreaming).toBe(false);
+      expect(session().streamAborter).toBe(replacement);
+      expect(
+        store.getActions().some((a) => a.type.startsWith("session/")),
+      ).toBe(false);
+    },
+  );
+
+  it.each(["context", "compile", "chunk", "done", "error"] as const)(
+    "isolates a late %s result from the next stream",
+    async (stage) => {
+      const { store, dispatch, submit, session, stream } = cancellationFixture();
+      const oldStarted = gate();
+      const oldResult = gate();
+      const newStarted = gate();
+      const newResult = gate();
+      const delayOld = async () => {
+        oldStarted.release();
+        await oldResult.wait;
+      };
+      if (stage === "context") {
+        mockResolveEditorContent.mockImplementationOnce(async ({ dispatch }) => {
+          await delayOld();
+          dispatch(setIsGatheringContext(false));
+          throw new Error("Old context lookup failed");
+        });
+      } else if (stage === "compile") {
+        store.mockIdeMessenger.responseHandlers["llm/compileChat"] = async () => {
+          delete store.mockIdeMessenger.responseHandlers["llm/compileChat"];
+          await delayOld();
+          return { compiledChatMessages: [], didPrune: true, contextPercentage: 1 };
+        };
+      } else {
+        stream.mockImplementationOnce(async function* () {
+          await delayOld();
+          if (stage === "error") throw new Error("Old provider failed");
+          if (stage === "chunk")
+            yield [{ role: "assistant", content: "wrong response" }];
+          return {
+            prompt: "old request",
+            completion: "old completion",
+            modelProvider: "mock",
+            modelTitle: "mock",
+          };
+        });
+      }
+      stream.mockImplementationOnce(async function* () {
+        newStarted.release();
+        await newResult.wait;
+        yield [{ role: "assistant", content: "new answer" }];
+        return undefined;
+      });
+
+      const old = submit();
+      await oldStarted.wait;
+      await dispatch(cancelStream());
+      await old;
+      const fresh = submit();
+      await newStarted.wait;
+      const controller = session().streamAborter;
+      const history = session().history;
+      store.clearActions();
+      oldResult.release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(session().streamAborter).toBe(controller);
+      expect(controller.signal.aborted).toBe(false);
+      expect(session().history).toBe(history);
+      expect(session().isStreaming).toBe(true);
+      expect(
+        store.getActions().some((a) => a.type.startsWith("session/")),
+      ).toBe(false);
+      expect(
+        store.getActions().some((a) => a.type === "ui/setShowDialog"),
+      ).toBe(false);
+      newResult.release();
+      await fresh;
+      expect(session().history.at(-1)?.message.content).toBe("new answer");
+      expect(session().isStreaming).toBe(false);
+    },
+  );
+});
+
 describe("streamResponseThunk", () => {
+  it.each(
+    (["chat", "plan", "background", "agent", "full"] as const).flatMap((mode) =>
+      (["bvc", "council"] as const).map((name) => ({ mode, name })),
+    ),
+  )(
+    "keeps the built-in $name command and its tool-free $mode permissions",
+    async ({ mode, name }) => {
+      const state = getRootStateWithXynapse();
+      state.session.mode = mode;
+      state.session.id = "bvc-test";
+      state.config.config.experimental = {
+        ...state.config.config.experimental,
+        onlyUseSystemMessageTools: true,
+      };
+      const input = "--pairwise Preserve zero values";
+      mockResolveEditorContent.mockResolvedValue({
+        selectedContextItems: [],
+        selectedCode: [],
+        content: input,
+        legacyCommandWithInput: {
+          command: {
+            name,
+            description: "Plan",
+            source: "built-in-legacy",
+            isLegacy: true,
+          },
+          input,
+        },
+      });
+      const store = createMockStore(state);
+      store.mockIdeMessenger.responses["llm/compileChat"] = {
+        compiledChatMessages: [{ role: "user", content: input }],
+        didPrune: false,
+        contextPercentage: 0.1,
+      };
+      async function* output(): AsyncGenerator<
+        AssistantChatMessage[],
+        PromptLog
+      > {
+        yield [
+          {
+            role: "assistant",
+            content:
+              '```tool\n{"name":"grep_search","arguments":{"query":"ignored"}}\n```',
+          },
+        ];
+        return {
+          prompt: input,
+          completion: "Plan",
+          modelProvider: "anthropic",
+          modelTitle: "Claude 3.5 Sonnet",
+        };
+      }
+      const stream = vi.fn().mockReturnValue(output());
+      store.mockIdeMessenger.llmStreamChat = stream;
+      await store.dispatch(
+        streamResponseThunk({
+          editorState: mockEditorState,
+          modifiers: mockModifiers,
+        }) as any,
+      );
+      expect(stream).toHaveBeenCalledOnce();
+      const request = stream.mock.calls[0][0];
+      expect(request.legacySlashCommandData.input).toBe(input);
+      expect(request.legacySlashCommandData.command.name).toBe(name);
+      expect(
+        request.legacySlashCommandData.command.params?.bvcPreviewOnly,
+      ).toBe(mode === "agent" || mode === "full" ? undefined : true);
+      expect(request.completionOptions.tools).toBeUndefined();
+      expect(
+        store.getActions().some((a) => /callTool|executeTool/i.test(a.type)),
+      ).toBe(false);
+    },
+  );
+
   it("should execute complete streaming flow with all dispatches", async () => {
     const initialState = getRootStateWithXynapse();
     initialState.session.history = [
@@ -887,7 +1158,7 @@ describe("streamResponseThunk", () => {
     });
   });
 
-  it("should handle streaming abort", async () => {
+  it("closes an inactive iterator and saves partial output without replacing the session controller", async () => {
     // Create an AbortController that we'll abort during streaming
     const testAbortController = new AbortController();
 
@@ -938,9 +1209,9 @@ describe("streamResponseThunk", () => {
       };
     }
 
-    const mockStreamChat = vi
-      .fn()
-      .mockReturnValue(mockStreamGeneratorWithAbort());
+    const iterator = mockStreamGeneratorWithAbort();
+    const close = vi.spyOn(iterator, "return");
+    const mockStreamChat = vi.fn().mockReturnValue(iterator);
     mockIdeMessengerAbort.llmStreamChat = mockStreamChat;
 
     // Execute thunk - should be aborted
@@ -1069,11 +1340,6 @@ describe("streamResponseThunk", () => {
       // User abort action (dispatched by the test)
       {
         type: "session/setInactive",
-      },
-      // Stream abort dispatch (called by implementation)
-      {
-        type: "session/abortStream",
-        payload: undefined,
       },
       {
         type: "chat/streamNormalInput/fulfilled",
@@ -1242,7 +1508,8 @@ describe("streamResponseThunk", () => {
     // Dev data logging should not occur since streaming was stopped early
     expect(postSpy).not.toHaveBeenCalledWith("devdata/log", expect.anything());
 
-    // Verify session save was called despite abort
+    // Closing a stale iterator must never rotate a newer stream's controller.
+    expect(close).toHaveBeenCalledOnce();
     expect(requestSpy).toHaveBeenCalledWith("history/save", expect.anything());
 
     // Verify final state - streaming should be stopped, partial content preserved
@@ -1278,7 +1545,7 @@ describe("streamResponseThunk", () => {
           },
         ],
         id: "session-123",
-        streamAborter: expect.any(AbortController), // New controller after abort
+        streamAborter: testAbortController,
         contextPercentage: 0.8,
         inlineErrorMessage: undefined,
         isPruned: false,

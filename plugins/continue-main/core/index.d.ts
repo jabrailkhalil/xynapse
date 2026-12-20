@@ -840,6 +840,8 @@ export interface IDE {
   fileExists(fileUri: string): Promise<boolean>;
 
   writeFile(path: string, contents: string): Promise<void>;
+  /** Create a new artifact, refusing to replace an existing file. */
+  writeNewFile?(fileUri: string, contents: string): Promise<void>;
 
   showVirtualFile(title: string, contents: string): Promise<void>;
 
@@ -1192,6 +1194,9 @@ export interface ModelDescription {
   underlyingProviderName: string;
   model: string;
   apiKey?: string;
+  /** Webview metadata. An explicitly empty key differs from optional authentication. */
+  apiKeyEmpty?: boolean;
+  usesFreeTrialApiKey?: boolean;
 
   apiBase?: string;
   apiKeyLocation?: string;
@@ -1800,6 +1805,11 @@ export interface XynapseConfig {
   data?: DataDestination[];
 }
 
+export type BrowserMcpServerStatus = Pick<
+  MCPServerStatus,
+  "id" | "name" | "type" | "status" | "sourceFile" | "isProtectedResource"
+>;
+
 export interface BrowserSerializedXynapseConfig {
   allowAnonymousTelemetry?: boolean;
   // systemMessage?: string;
@@ -1815,7 +1825,7 @@ export interface BrowserSerializedXynapseConfig {
   analytics?: AnalyticsConfig;
   docs?: SiteIndexingConfig[];
   tools: Omit<Tool, "preprocessArgs", "evaluateToolCallPolicy">[];
-  mcpServerStatuses: MCPServerStatus[];
+  mcpServerStatuses: BrowserMcpServerStatus[];
   rules: RuleWithSource[];
   usePlatform: boolean;
   tabAutocompleteOptions?: Partial<TabAutocompleteOptions>;

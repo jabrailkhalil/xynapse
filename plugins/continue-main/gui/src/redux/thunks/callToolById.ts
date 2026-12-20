@@ -15,6 +15,7 @@ import {
 import { ThunkApiType } from "../store";
 import { findToolCallById, logToolUsage } from "../util";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
+import { streamLifetime } from "./streamLifetime";
 
 export const callToolById = createAsyncThunk<
   void,
@@ -24,6 +25,7 @@ export const callToolById = createAsyncThunk<
   const { toolCallId, isAutoApproved, depth = 0 } = inputs;
 
   const state = getState();
+  const { current } = streamLifetime(getState);
   const toolCallState = findToolCallById(state.session.history, toolCallId);
   if (!toolCallState) {
     console.warn(`Tool call with ID ${toolCallId} not found`);
@@ -88,6 +90,7 @@ export const callToolById = createAsyncThunk<
     const result = await extra.ideMessenger.request("tools/call", {
       toolCall: toolCallState.toolCall,
     });
+    if (!current()) return;
     if (result.status === "error") {
       throw new Error(result.error);
     } else {
@@ -102,6 +105,7 @@ export const callToolById = createAsyncThunk<
     streamResponse = true;
   }
 
+  if (!current()) return;
   if (error) {
     dispatch(
       updateToolCallOutput({

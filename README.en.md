@@ -1,136 +1,54 @@
 <div align="center">
 
-<img src="./Pics/logo.png" alt="Xynapse logo" width="120">
+<img src="./Pics/logo.png" alt="Xynapse" width="104">
 
 # Xynapse
 
-**Your editor, terminal, Git, and AI assistant — in one workspace.**
+A Windows code editor with an integrated terminal, Git and Xynapse Assistant.
 
-A Windows IDE built on Code - OSS, with Xynapse Assistant and BVC planning included.
-
-[Website and features](https://code.clickn.dev/en/) · [All clickn.dev projects](https://clickn.dev/)
-
-[![IDE 1.108.0](https://img.shields.io/badge/IDE-1.108.0-6366f1?style=flat-square)](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.0)
-[![Assistant 1.0.1](https://img.shields.io/badge/Assistant-1.0.1-8b5cf6?style=flat-square)](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.0.1-bvc.0.1.1)
-[![BVC 0.1.1](https://img.shields.io/badge/BVC-0.1.1-0891b2?style=flat-square)](./plugins/continue-main/packages/bvc/README.md)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078d4?style=flat-square)](#download)
-
-[Download](#download) · [Quick start](#quick-start) · [BVC planning](#bvc-planning) · [Русский](./README.ru.md)
+[Download Assistant 1.1.4](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2) · [Release notes](./docs/ASSISTANT-1.1.4.md) · [Русский](./README.ru.md)
 
 </div>
 
-## Download
+## Try a decision before connecting a model
 
-Two releases, one project. Choose the complete IDE or add the assistant to a compatible VS Code editor.
+[Download the interactive HTML demo](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/BVC-demo-1.1.4.html) and open it in a browser, or choose **Как работает BVC** on the Assistant welcome screen. Pick one of 16 design tasks and step through the recorded comparisons. You can see which option leads, how many votes remain and when the choice becomes final. The replay runs locally and needs no API key.
 
-| Package | Includes | Download · Windows x64 |
-| --- | --- | --- |
-| **Xynapse IDE 1.108.0** | Editor + Assistant 1.0.0 + BVC 0.1.0 | [Installer](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/XynapseSetup-x64-1.108.0.exe) · [Portable ZIP](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/Xynapse-portable-win32-x64-1.108.0.zip) |
-| **Xynapse Assistant 1.0.1** | Standalone extension + BVC 0.1.1 | [VSIX](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.0.1-bvc.0.1.1/xynapse-assistant-1.0.1-win32-x64.vsix) |
+Four ways to record model costs give six pairs to compare in both directions. In the opening example, the fifth response determines the winner. Reveal all twelve to check. Across 16 fixed briefs, BVC needed 76 of 114 comparisons with DeepSeek V4.1 Flash and 93 of 114 with Qwen2.5-Coder 7B. Each matched its own full vote on every brief. We collected all the responses for validation. This measures selection among prepared proposals, without grading the design or implementation.
 
-The IDE 1.108.0 installer still includes Assistant 1.0.0; install the new VSIX to update it to 1.0.1. See [release verification and known limits](./docs/ASSISTANT-1.0.1.md). Each release provides `SHA256SUMS.txt`; Windows executables are currently unsigned.
+![Xynapse planning screen, dependencies and replay of the selection](./docs/media/xynapse-planner-1.1.4.png)
 
-## Quick start
+[Example tasks and recorded votes](./research/bvc-evaluation/pairwise/planning-benefit/README.md) · [How selection works](./plugins/continue-main/packages/bvc/RESEARCH.md)
 
-### Complete IDE
+## Install on Windows x64
 
-1. Run the installer, or extract the portable ZIP into a new folder and launch `Xynapse.exe`.
-2. Open your project folder.
-3. Configure a model in Assistant. For Yandex Cloud onboarding, enter your API key and folder ID, then select a model.
-4. Attach a file or select code, choose a mode, and describe your task.
+The [1.1.4 preview release](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2) includes Assistant **1.1.4** and BVC **0.2.0-rc.2**. Choose the package that fits your editor.
 
-### Standalone extension
+| Package | How to start |
+| --- | --- |
+| Portable Xynapse IDE | Extract the ZIP into a new directory and run `Xynapse.exe`. The portable package combines the Xynapse 1.108.0 editor with the updated Assistant. |
+| Xynapse Assistant VSIX | In a compatible desktop VS Code 1.108+ host, open **Extensions → Install from VSIX…**, select the file and reload the window. |
 
-1. Download the VSIX from the table above.
-2. In your editor, open **Extensions → Install from VSIX…**, select the file, and reload the window.
-3. Open Xynapse Assistant and configure your model provider.
+Compare the archive's SHA-256 with the value in the release before opening it. The Windows preview is unsigned. We recommend installing the VSIX in an updated editor. The portable shell still uses [Electron 39, now out of support](https://releases.electronjs.org/release/v39.8.10). The [original IDE 1.108.0 release](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.0) is a separate download with an earlier Assistant.
 
-Yandex configuration also supports `YANDEX_API_KEY` and `YANDEX_FOLDER_ID`. See the bundled [configuration template](./vscode/extensions/xynapse-assistant/xynapse-config.yaml). Model usage is billed by your selected provider.
+## Plan a change
 
-## Work with your code
+Open a project folder and select **Спланировать задачу**. Describe the goal and compare possible approaches. The map shows how steps depend on each other. Review the steps, choose the approach and approve the plan before transferring it to chat. You can open the [sample map](./docs/Xynapse-streams.bvc.json) to explore the format.
 
-- **Bring project context.** Attach files, folders, diffs, diagnostics, selected code, and terminal output; use indexed codebase search for wider context.
-- **Review changes in the editor.** Ask for an inline edit or let the agent make changes you can inspect in Source Control.
-- **Choose models by role.** Configure chat, editing, and autocomplete independently.
-- **Connect tools.** Use workspace tools and configured MCP servers with compatible models.
-- **Plan with several perspectives.** Council and BVC collect proposals and critiques before implementation.
-
-| Mode | What it does | Workspace access |
-| --- | --- | --- |
-| **Chat** | Explain code, answer questions, review attached context | No workspace tools |
-| **Plan** | Inspect the project and prepare a plan | Read only |
-| **Agent** | Implement tasks within the project | Read and write |
-| **Full** | Perform explicitly authorized system tasks | Unrestricted local access |
-
-## BVC planning
-
-BVC 0.1.0 coordinates independent proposals, targeted critique, and a final plan within a model-call budget. Attach relevant files or select code, then try:
+For new model-generated plans, configure a provider in Assistant. Check the task and selected context before sending them. You can also ask for a plan directly in chat.
 
 ```text
-/bvc easy Fix the parser regression
-/bvc medium Plan the authentication refactor
-/bvc hard Compare migration approaches across services
+/bvc --first-valid Preserve zero when reading a timeout setting
+/bvc --pairwise Compare ways to cancel a streaming request
+/bvc medium Plan a change to the configuration parser
 ```
 
-The result is saved to `bvc-plan.md`. Optional discussion logging adds `bvc-discussion.md` with proposals, objections, and a call trace. You can also choose roles, models, and a budget through the BVC button.
+The first command stops at the first complete, well-formed proposal. Pairwise selection compares eligible proposals and can return no choice if the budget runs out. The council command gathers role-specific analyses and produces a synthesis. Review the result and test the implementation separately.
 
-The plan still needs implementation and tests. Read the [Assistant guide](./plugins/continue-main/extensions/vscode/README.md) or explore the [standalone BVC core](./plugins/continue-main/packages/bvc/README.md).
+[Planner walkthrough in Russian](./docs/BVC-Planning-RU.md) · [Assistant guide](./plugins/continue-main/extensions/vscode/README.md) · [Standalone BVC SDK](./plugins/continue-main/packages/bvc/README.md)
 
-## Release checks
+## Build and attribution
 
-The September 5, 2026 build passed installation, isolated-profile startup, extension activation, and uninstall checks. All **405 extension files** match the pinned VSIX in the installed IDE and portable archive. TypeScript, targeted ESLint, and **131 build tests** passed; all **8 published assets** were downloaded again and their SHA-256 hashes matched.
+The [Windows packaging guide](./research/bvc-evaluation/pairwise/release/README.md) describes the pinned inputs, build commands, verification and isolated host checks. The [project website](https://code.clickn.dev/en/) has more examples. When [reporting an issue](https://github.com/jabrailkhalil/xynapse/issues), include your editor and Assistant versions and remove credentials and private paths from any logs.
 
-See the [release verification report](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/RELEASE-VERIFICATION.md) for the full scope and limitations, including the separately dated browser-test results.
-
-## Development and research
-
-<details>
-<summary><strong>Build the Windows IDE from source</strong></summary>
-
-Requires Windows x64, Git with Git LFS, Node.js **22.21.1**, Python 3, and Visual Studio 2022 Build Tools with the C++ workload. Rebuilding the bundled CLI additionally requires Rust; the release used Rust 1.95.0.
-
-Clone the repository and fetch its LFS files:
-
-```powershell
-git clone https://github.com/jabrailkhalil/xynapse.git
-cd xynapse
-git lfs pull
-```
-
-Download the release VSIX into the location pinned by the packager:
-
-```powershell
-$bundleDir = "artifacts/bvc-0.1.0-20260905"
-New-Item -ItemType Directory -Force $bundleDir | Out-Null
-$vsixName = "xynapse-assistant-bvc-0.1.0-win32-x64.vsix"
-$releaseUrl = "https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.0.0-bvc.0.1.0"
-Invoke-WebRequest "$releaseUrl/$vsixName" -OutFile "$bundleDir/$vsixName"
-
-cd vscode
-npm ci
-npm run gulp compile-build-without-mangling
-npm run gulp vscode-win32-x64
-```
-
-The packager checks the VSIX against [`xynapse-assistant.json`](./vscode/build/xynapse-assistant.json) and copies its exact payload into `resources/app/extensions/xynapse-assistant`. A missing or changed VSIX fails the build. To use another local path, set `XYNAPSE_ASSISTANT_VSIX`; the required checksum remains the same.
-
-</details>
-
-<details>
-<summary><strong>BVC evaluation and papers</strong></summary>
-
-The repository includes a 60-task evaluation and three research articles:
-
-- [Adaptive budget allocation in BVC](./research/bvc-evaluation/main60/articles/latex/01_adaptive_budget_bvc.tex)
-- [Reproducible evaluation of BVC](./research/bvc-evaluation/main60/articles/latex/02_reproducible_evaluation_bvc.tex)
-- [Upfront BVC for programming and vibe coding](./research/bvc-evaluation/main60/articles/latex/03_upfront_bvc_vibecoding.tex)
-
-The measured results describe the evaluated sample. The BVC 0.1.0 release did not include a new benchmark run on paid models.
-
-</details>
-
-## Project
-
-Maintained by **Dzhabrail Khalilov**. [Report an issue](https://github.com/jabrailkhalil/xynapse/issues) with steps to reproduce and the affected IDE or extension version.
-
-Xynapse-specific code is [MIT-licensed](./LICENSE). The distribution includes Code - OSS (MIT), a Continue-derived assistant (Apache-2.0), and the Claw Code runtime (MIT). Component licenses and third-party notices are retained; see [NOTICE](./NOTICE).
+Xynapse-specific code is distributed under the [MIT license](./LICENSE). Code - OSS, the Continue-based Assistant, BVC and the native runtime retain their own licenses. See [NOTICE](./NOTICE) and the [dependency inventory](./research/bvc-evaluation/pairwise/release/notices/README.md).

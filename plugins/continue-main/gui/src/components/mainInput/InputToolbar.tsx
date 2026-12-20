@@ -6,7 +6,7 @@ import {
   UserGroupIcon,
 } from "@heroicons/react/24/outline";
 import { LightBulbIcon as LightBulbIconSolid } from "@heroicons/react/24/solid";
-import { InputModifiers } from "core";
+import type { Editor } from "@tiptap/core";
 import {
   modelSupportsImages,
   modelSupportsReasoning,
@@ -17,15 +17,17 @@ import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectUseActiveFile } from "../../redux/selectors";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { setHasReasoningEnabled } from "../../redux/slices/sessionSlice";
-import {
-  setDialogMessage,
-  setShowDialog,
-} from "../../redux/slices/uiSlice";
+import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { exitEdit } from "../../redux/thunks/edit";
 import { getMetaKeyLabel, isMetaEquivalentKeyPressed } from "../../util";
+import { ArchitecturePlanner } from "../architecture/ArchitecturePlanner";
 import CouncilDialog, { CouncilConfig } from "../council/CouncilDialog";
 import { ToolTip } from "../gui/Tooltip";
-import { useMainEditor } from "./TipTapEditor";
+import {
+  planningPreviewOnly,
+  hasBuiltinPlanner,
+  type PlannerInputModifiers,
+} from "./TipTapEditor/utils/planningInput";
 import ModelSelect from "../modelSelection/ModelSelect";
 import { ModeSelect } from "../ModeSelect";
 import { Button } from "../ui";
@@ -42,7 +44,8 @@ export interface ToolbarOptions {
 }
 
 interface InputToolbarProps {
-  onEnter?: (modifiers: InputModifiers) => void;
+  editor: Editor | null;
+  onEnter?: (modifiers: PlannerInputModifiers) => void;
   onAddContextItem?: () => void;
   onClick?: () => void;
   onImageFileSelected?: (file: File) => void;
@@ -56,9 +59,10 @@ interface InputToolbarProps {
 function InputToolbar(props: InputToolbarProps) {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
-  const { mainEditor } = useMainEditor();
+  const { editor } = props;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const defaultModel = useAppSelector(selectSelectedChatModel);
+  const sessionId = useAppSelector((state) => state.session.id);
   const useActiveFile = useAppSelector(selectUseActiveFile);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
@@ -68,8 +72,11 @@ function InputToolbar(props: InputToolbarProps) {
   const slashCommands = useAppSelector(
     (state) => state.config.config.slashCommands ?? [],
   );
-  const hasCouncil = slashCommands.some((cmd: any) => cmd.name === "council");
-  const hasBvc = slashCommands.some((cmd: any) => cmd.name === "bvc");
+  const hasCouncil = hasBuiltinPlanner(slashCommands, "council");
+  const hasBvc = hasBuiltinPlanner(slashCommands);
+  const previewOnly = useAppSelector((state) =>
+    planningPreviewOnly(state.session.mode),
+  );
   const isEnterDisabled =
     props.disabled || (isInEdit && codeToEdit.length === 0);
 
@@ -84,6 +91,51 @@ function InputToolbar(props: InputToolbarProps) {
 
   const supportsReasoning = modelSupportsReasoning(defaultModel);
 
+  const openPlanner = (mode: "bvc" | "council") => {
+    const readOnly =
+      previewOnly ||
+      slashCommands.find((c) => c.name === mode)?.params?.bvcPreviewOnly ===
+        true;
+    const close = () => {
+      dispatch(setShowDialog(false));
+      dispatch(setDialogMessage(undefined));
+    };
+    const submit = ({ task, ...configuration }: CouncilConfig) => {
+      if (!editor || editor.isDestroyed || !task.trim()) return;
+      close();
+      editor.commands.insertPrompt({
+        title: mode,
+        description: mode === "council" ? "Council" : "BVC",
+        content: JSON.stringify(configuration),
+      });
+      // Preserve existing context. A separate paragraph keeps the draft
+      // and the new task distinct and treats any markup as literal text.
+      editor.commands.insertContent({
+        type: "paragraph",
+        content: [{ type: "text", text: task }],
+      });
+      queueMicrotask(() => {
+        if (!editor.isDestroyed)
+          props.onEnter?.({
+            useCodebase: false,
+            noContext: !useActiveFile,
+            planningPreviewOnly: readOnly,
+          });
+      });
+    };
+    dispatch(
+      setDialogMessage(
+        <CouncilDialog
+          mode={mode}
+          previewOnly={readOnly}
+          onClose={close}
+          onSubmit={submit}
+        />,
+      ),
+    );
+    dispatch(setShowDialog(true));
+  };
+
   const smallFont = useFontSize(-2);
   const tinyFont = useFontSize(-3);
 
@@ -91,12 +143,16 @@ function InputToolbar(props: InputToolbarProps) {
     <>
       <div
         onClick={props.onClick}
-        className={`find-widget-skip bg-vsc-input-background flex select-none flex-row items-center justify-between gap-1 pt-1 ${props.hidden ? "pointer-events-none h-0 cursor-default opacity-0" : "pointer-events-auto mt-2 cursor-text opacity-100"}`}
+        className={`find-widget-skip bg-vsc-input-background flex min-w-0 select-none flex-row flex-wrap items-center justify-between gap-1 pt-1 ${
+          props.hidden
+            ? "pointer-events-none h-0 cursor-default opacity-0"
+            : "pointer-events-auto mt-2 cursor-text opacity-100"
+        }`}
         style={{
           fontSize: smallFont,
         }}
       >
-        <div className="xs:gap-1.5 flex flex-row items-center gap-1">
+        <div className="xs:gap-1.5 flex min-w-0 flex-row flex-wrap items-center gap-1">
           {!isInEdit && (
             <ToolTip place="top" content="Select Mode">
               <HoverItem className="!p-0">
@@ -109,92 +165,38 @@ function InputToolbar(props: InputToolbarProps) {
               <ModelSelect />
             </HoverItem>
           </ToolTip>
-          {!isInEdit && hasCouncil && (
-            <ToolTip place="top" content="Council">
-              <HoverItem
-                onClick={() => {
-                  const handleCouncilSubmit = (config: CouncilConfig) => {
-                    dispatch(setShowDialog(false));
-                    dispatch(setDialogMessage(undefined));
-                    // Put structured config in hidden prompt block content
-                    // Task goes as visible text after the prompt block
-                    const { task, ...configWithoutTask } = config;
-                    mainEditor?.commands.insertPrompt({
-                      title: "council",
-                      description: "Council",
-                      content: JSON.stringify(configWithoutTask),
-                    });
-                    if (task) {
-                      mainEditor?.commands.insertContent(task);
-                    }
-                    // Submit after editor state updates
-                    setTimeout(() => {
-                      props.onEnter?.({
-                        useCodebase: false,
-                        noContext: false,
-                      });
-                    }, 100);
-                  };
-                  dispatch(
-                    setDialogMessage(
-                      <CouncilDialog
-                        onClose={() => {
-                          dispatch(setShowDialog(false));
-                          dispatch(setDialogMessage(undefined));
-                        }}
-                        onSubmit={handleCouncilSubmit}
-                      />,
-                    ),
-                  );
-                  dispatch(setShowDialog(true));
-                }}
-              >
-                <UserGroupIcon className="h-3 w-3 hover:brightness-125" />
-              </HoverItem>
-            </ToolTip>
+          {props.isMainInput && (
+            <ArchitecturePlanner
+              key={sessionId}
+              editor={editor}
+              hidden={isInEdit || !hasBvc}
+              disabled={props.disabled}
+            />
           )}
-          {!isInEdit && hasBvc && (
-            <ToolTip place="top" content="BVC">
-              <HoverItem
-                onClick={() => {
-                  const handleBvcSubmit = (config: CouncilConfig) => {
-                    dispatch(setShowDialog(false));
-                    dispatch(setDialogMessage(undefined));
-                    const { task, ...configWithoutTask } = config;
-                    mainEditor?.commands.insertPrompt({
-                      title: "bvc",
-                      description: "BVC",
-                      content: JSON.stringify(configWithoutTask),
-                    });
-                    if (task) {
-                      mainEditor?.commands.insertContent(task);
+          {!isInEdit &&
+            (["council", "bvc"] as const).map((mode) => {
+              if (!(mode === "bvc" ? hasBvc : hasCouncil)) return null;
+              const label = mode === "bvc" ? "BVC" : "Council";
+              const Icon = mode === "bvc" ? BeakerIcon : UserGroupIcon;
+              return (
+                <ToolTip key={mode} place="top" content={label}>
+                  <button
+                    type="button"
+                    aria-label={label}
+                    className="text-description hover:text-foreground focus-visible:border-border-focus cursor-pointer rounded border border-solid border-transparent bg-transparent px-1 py-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => openPlanner(mode)}
+                    disabled={
+                      !editor ||
+                      !defaultModel ||
+                      !props.onEnter ||
+                      props.disabled
                     }
-                    setTimeout(() => {
-                      props.onEnter?.({
-                        useCodebase: false,
-                        noContext: false,
-                      });
-                    }, 100);
-                  };
-                  dispatch(
-                    setDialogMessage(
-                      <CouncilDialog
-                        mode="bvc"
-                        onClose={() => {
-                          dispatch(setShowDialog(false));
-                          dispatch(setDialogMessage(undefined));
-                        }}
-                        onSubmit={handleBvcSubmit}
-                      />,
-                    ),
-                  );
-                  dispatch(setShowDialog(true));
-                }}
-              >
-                <BeakerIcon className="h-3 w-3 hover:brightness-125" />
-              </HoverItem>
-            </ToolTip>
-          )}
+                  >
+                    <Icon className="block h-3 w-3" />
+                  </button>
+                </ToolTip>
+              );
+            })}
           <div className="xs:flex text-description -mb-1 hidden items-center transition-colors duration-200">
             {props.toolbarOptions?.hideImageUpload ||
               (supportsImages && (
@@ -260,7 +262,7 @@ function InputToolbar(props: InputToolbarProps) {
         </div>
 
         <div
-          className="text-description flex items-center gap-2 whitespace-nowrap"
+          className="text-description ml-auto flex min-w-0 items-center gap-2 whitespace-nowrap"
           style={{
             fontSize: tinyFont,
           }}
@@ -276,10 +278,10 @@ function InputToolbar(props: InputToolbarProps) {
                     ? "underline"
                     : ""
                 }
-                onClick={(e) =>
+                onClick={() =>
                   props.onEnter?.({
                     useCodebase: false,
-                    noContext: !useActiveFile,
+                    noContext: useActiveFile,
                   })
                 }
               >
@@ -356,6 +358,7 @@ function shallowToolbarOptionsEqual(a?: ToolbarOptions, b?: ToolbarOptions) {
 export default memo(
   InputToolbar,
   (prev, next) =>
+    prev.editor === next.editor &&
     prev.hidden === next.hidden &&
     prev.disabled === next.disabled &&
     prev.isMainInput === next.isMainInput &&

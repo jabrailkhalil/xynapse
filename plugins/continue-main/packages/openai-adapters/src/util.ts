@@ -24,7 +24,8 @@ export function chatChunk(options: {
           content: options.content,
           role: "assistant",
         },
-        finish_reason: options.finish_reason ?? "stop",
+        // A text delta alone does not establish a successful completion.
+        finish_reason: options.finish_reason ?? null,
         index: 0,
         logprobs: null,
       },
@@ -63,7 +64,7 @@ export function chatChunkFromDelta(options: {
     choices: [
       {
         delta: options.delta,
-        finish_reason: options.finish_reason ?? "stop",
+        finish_reason: options.finish_reason ?? null,
         index: 0,
         logprobs: null,
       },

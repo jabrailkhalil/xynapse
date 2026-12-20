@@ -137,6 +137,28 @@ test("non-string values and extra fields fail the fixed schema", () => {
   );
 });
 
+test("duplicate JSON choices are ambiguous even with escaped property names", () => {
+  const json = JSON.stringify({ bvc_decisions: decisions() });
+  for (const name of ["fix_strategy", "fix\\u005fstrategy"]) {
+    const invalid = json.replace(
+      '"fix_strategy":',
+      '"' + name + '":"contradiction","fix_strategy":',
+    );
+    assert.ok(
+      [...extractBVCDecisions(invalid).values()].every(
+        (value) => value === "bot",
+      ),
+    );
+  }
+  const quoted = JSON.stringify({
+    bvc_decisions: decisions({ fix_strategy: 'Return "fix_strategy": 1' }),
+  });
+  assert.equal(
+    extractBVCDecisions(quoted).get("fix_strategy"),
+    'Return "fix_strategy": 1',
+  );
+});
+
 test("empty heading shells are not a valid plan", () => {
   assert.equal(
     isValidPlanContent(

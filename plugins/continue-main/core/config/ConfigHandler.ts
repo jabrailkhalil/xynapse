@@ -20,6 +20,7 @@ import { getControlPlaneEnv } from "../control-plane/env.js";
 import { PolicySingleton } from "../control-plane/PolicySingleton.js";
 import { Logger } from "../util/Logger.js";
 import { Telemetry } from "../util/posthog.js";
+import { browserProfile } from "./browserProfile.js";
 import {
   getAllDotXynapseDefinitionFiles,
   LoadAssistantFilesOptions,
@@ -231,7 +232,9 @@ export class ConfigHandler {
       id: org.id,
       name: org.name,
       slug: org.slug,
-      profiles: org.profiles.map((profile) => profile.profileDescription),
+      profiles: org.profiles.map((profile) =>
+        browserProfile(profile.profileDescription),
+      ),
       selectedProfileId: org.currentProfile?.profileDescription.id || null,
     }));
   }

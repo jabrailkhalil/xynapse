@@ -42,6 +42,28 @@ import {
   RerankCreateParams,
 } from "./base.js";
 
+// https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_MessageStopEvent.html
+function bedrockFinishReason(
+  reason: unknown,
+): ChatCompletionChunk.Choice["finish_reason"] {
+  switch (reason) {
+    case "end_turn":
+    case "stop_sequence":
+      return "stop";
+    case "max_tokens":
+    case "model_context_window_exceeded":
+      return "length";
+    case "tool_use":
+      return "tool_calls";
+    case "content_filtered":
+    case "guardrail_intervened":
+      return "content_filter";
+    default:
+      // Malformed output and unknown values have no equivalent finish reason.
+      return null;
+  }
+}
+
 // Utility function to get or generate UUID for prompt caching
 function getSecureID(): string {
   // Adding a type declaration for the static property
@@ -436,6 +458,7 @@ export class BedrockApi implements BaseLlmApi {
     signal: AbortSignal,
   ): Promise<ChatCompletion> {
     let completion = "";
+    let finishReason: ChatCompletionChunk.Choice["finish_reason"] = null;
     const toolCalls: ChatCompletionMessageToolCall[] = [];
 
     for await (const chunk of this.chatCompletionStream(
@@ -445,10 +468,15 @@ export class BedrockApi implements BaseLlmApi {
       },
       signal,
     )) {
-      if (chunk.choices[0].delta.content) {
-        completion += chunk.choices[0].delta.content;
-      }
+      const choice = chunk.choices[0];
+      completion += choice?.delta.content ?? "";
+      finishReason = choice?.finish_reason ?? finishReason;
       // TODO tool calls not supported
+    }
+
+    signal.throwIfAborted();
+    if (!finishReason) {
+      throw new Error("Bedrock did not report a supported stop reason");
     }
 
     return {
@@ -460,7 +488,7 @@ export class BedrockApi implements BaseLlmApi {
         {
           index: 0,
           logprobs: null,
-          finish_reason: "stop",
+          finish_reason: finishReason,
           message: {
             role: "assistant",
             content: completion,
@@ -491,7 +519,33 @@ export class BedrockApi implements BaseLlmApi {
         throw new Error("No stream received from Bedrock API");
       }
 
+      let finishReason: ChatCompletionChunk.Choice["finish_reason"] = null;
+      let messageStopped = false;
       for await (const chunk of response.stream) {
+        if (
+          chunk.internalServerException ||
+          chunk.modelStreamErrorException ||
+          chunk.serviceUnavailableException ||
+          chunk.throttlingException ||
+          chunk.validationException
+        ) {
+          throw new Error("Bedrock returned an exception event");
+        }
+        if (
+          messageStopped &&
+          (chunk.messageStart ||
+            chunk.messageStop ||
+            chunk.contentBlockStart ||
+            chunk.contentBlockDelta ||
+            chunk.contentBlockStop)
+        ) {
+          throw new Error("Unexpected Bedrock event after messageStop");
+        }
+        if (chunk.messageStop) {
+          messageStopped = true;
+          finishReason = bedrockFinishReason(chunk.messageStop.stopReason);
+          continue;
+        }
         if (chunk.contentBlockDelta?.delta) {
           const delta: any = chunk.contentBlockDelta.delta;
 
@@ -555,6 +609,14 @@ export class BedrockApi implements BaseLlmApi {
             });
           }
         }
+      }
+      // Bedrock can send metadata after messageStop. Drain errors before confirming.
+      if (finishReason && !signal.aborted) {
+        yield chatChunkFromDelta({
+          model: body.model,
+          delta: {},
+          finish_reason: finishReason,
+        });
       }
     } catch (error) {
       if (error instanceof Error) {

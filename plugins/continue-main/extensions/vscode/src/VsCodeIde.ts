@@ -1,5 +1,6 @@
 import * as child_process from "node:child_process";
 import { exec } from "node:child_process";
+import { writeFile as writeLocalFile } from "node:fs/promises";
 
 import { Range } from "core";
 import { EXTENSION_NAME } from "core/control-plane/env";
@@ -301,8 +302,30 @@ class VsCodeIde implements IDE {
     );
   }
 
+  async writeNewFile(fileUri: string, contents: string): Promise<void> {
+    const uri = vscode.Uri.parse(fileUri);
+    if (uri.scheme === "file") {
+      // Exclusive create also rejects a dangling symlink or an external
+      // writer arriving after the planning command's filename check.
+      await writeLocalFile(uri.fsPath, contents, { flag: "wx" });
+      return;
+    }
+    // VS Code 1.108 supports initial contents in one workspace operation,
+    // including virtual providers. No second, overwriting write is needed.
+    const edit = new vscode.WorkspaceEdit();
+    const options = {
+      overwrite: false,
+      ignoreIfExists: false,
+      contents: Buffer.from(contents),
+    };
+    edit.createFile(uri, options);
+    if (!(await vscode.workspace.applyEdit(edit))) {
+      throw new Error("Could not create a new workspace file");
+    }
+  }
+
   async showVirtualFile(title: string, contents: string): Promise<void> {
-    this.ideUtils.showVirtualFile(title, contents);
+    await this.ideUtils.showVirtualFile(title, contents);
   }
 
   async openFile(fileUri: string): Promise<void> {

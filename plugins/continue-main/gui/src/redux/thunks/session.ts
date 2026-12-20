@@ -3,6 +3,7 @@ import { BaseSessionMetadata, ChatMessage, Session } from "core";
 import { RemoteSessionMetadata } from "core/control-plane/client";
 import { NEW_SESSION_TITLE } from "core/util/constants";
 import { renderChatMessage } from "core/util/messageContent";
+import { localPlannerTitle } from "../../components/mainInput/TipTapEditor/utils/planningInput";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import { selectSelectedProfile } from "../slices/profilesSlice";
@@ -261,17 +262,27 @@ function getChatTitleFromMessage(message: ChatMessage) {
   return text;
 }
 
+// Title generation can finish after the next turn has already saved a newer
+// snapshot, including a partial answer on Stop. Track only pending titles and
+// keep saves for different sessions independent.
+const pendingTitleSaves = new Map<string, string>();
+
 export const saveCurrentSession = createAsyncThunk<
   void,
   { openNewSession: boolean; generateTitle: boolean },
   ThunkApiType
 >(
   "session/saveCurrent",
-  async ({ openNewSession, generateTitle }, { dispatch, extra, getState }) => {
+  async (
+    { openNewSession, generateTitle },
+    { dispatch, extra, getState, requestId },
+  ) => {
     const state = getState();
     if (state.session.history.length === 0) {
       return;
     }
+    const { id } = state.session;
+    pendingTitleSaves.delete(id);
 
     if (openNewSession) {
       dispatch(newSession());
@@ -283,12 +294,18 @@ export const saveCurrentSession = createAsyncThunk<
     if (title === NEW_SESSION_TITLE) {
       const selectedChatModel = selectSelectedChatModel(state);
 
-      if (!state.config.config?.disableSessionTitles && selectedChatModel) {
+      // Planning roles can use entirely different providers from Chat.
+      // A local title keeps the report within those roles and the call cap.
+      const localTitle = localPlannerTitle(state.session.history[0].editorState);
+      if (localTitle) {
+        title = localTitle.slice(0, MAX_TITLE_LENGTH);
+      } else if (!state.config.config?.disableSessionTitles && selectedChatModel) {
         let assistantResponse = state.session.history
           ?.filter((h) => h.message.role === "assistant")[0]
           ?.message?.content?.toString();
 
         if (assistantResponse && generateTitle) {
+          pendingTitleSaves.set(id, requestId);
           try {
             const result = await extra.ideMessenger.request(
               "chatDescriber/describe",
@@ -300,8 +317,11 @@ export const saveCurrentSession = createAsyncThunk<
               title = result.content;
             }
           } catch (e) {
-            console.error("Error generating chat title", e);
+            if (pendingTitleSaves.get(id) === requestId)
+              console.error("Error generating chat title", e);
           }
+          if (pendingTitleSaves.get(id) !== requestId) return;
+          pendingTitleSaves.delete(id);
         }
       }
       // Fallbacks if above doesn't work out or session titles disabled

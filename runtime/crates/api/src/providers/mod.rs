@@ -162,10 +162,32 @@ pub fn resolve_model_alias(model: &str) -> String {
         .map_or_else(|| trimmed.to_string(), ToOwned::to_owned)
 }
 
+fn is_openai_reasoning_id(model: &str) -> bool {
+    matches!(model.split('-').next(), Some("o1" | "o3" | "o4"))
+}
+
+/// Only accept bare CLI names with a well-defined owner. Families hosted
+/// by multiple vendors (e.g. Qwen and Kimi) need an explicit route.
+#[must_use]
+pub fn is_unambiguous_model_id(model: &str) -> bool {
+    !model.is_empty()
+        && !model.ends_with('-')
+        && model
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+        && (["gpt-", "claude-", "grok-", "xynapse-"]
+            .iter()
+            .any(|prefix| model.starts_with(prefix))
+            || is_openai_reasoning_id(model))
+}
+
 #[must_use]
 pub fn metadata_for_model(model: &str) -> Option<ProviderMetadata> {
     let canonical = resolve_model_alias(model);
-    if canonical.starts_with("xynapse") {
+    if canonical.starts_with("anthropic/")
+        || canonical.starts_with("claude-")
+        || canonical.starts_with("xynapse")
+    {
         return Some(ProviderMetadata {
             provider: ProviderKind::Anthropic,
             auth_env: "ANTHROPIC_API_KEY",
@@ -173,7 +195,7 @@ pub fn metadata_for_model(model: &str) -> Option<ProviderMetadata> {
             default_base_url: anthropic::DEFAULT_BASE_URL,
         });
     }
-    if canonical.starts_with("grok") {
+    if canonical.starts_with("grok") || canonical.starts_with("xai/") {
         return Some(ProviderMetadata {
             provider: ProviderKind::Xai,
             auth_env: "XAI_API_KEY",
@@ -193,7 +215,10 @@ pub fn metadata_for_model(model: &str) -> Option<ProviderMetadata> {
             default_base_url: openai_compat::DEFAULT_YANDEX_BASE_URL,
         });
     }
-    if canonical.starts_with("openai/") || canonical.starts_with("gpt-") {
+    if canonical.starts_with("openai/")
+        || canonical.starts_with("gpt-")
+        || is_openai_reasoning_id(&canonical)
+    {
         return Some(ProviderMetadata {
             provider: ProviderKind::OpenAi,
             auth_env: "OPENAI_API_KEY",
@@ -374,18 +399,26 @@ const FOREIGN_PROVIDER_ENV_VARS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Check whether an env var is set to a non-empty value either in the real
-/// process environment or in the working-directory `.env` file. Mirrors the
-/// credential discovery path used by `read_env_non_empty` so the hint text
-/// stays truthful when users rely on `.env` instead of a real export.
+/// An explicit empty variable masks the workspace's .env. An IDE host can
+/// therefore isolate a selected profile even in a project with other keys.
+fn read_env_non_empty(key: &str) -> Result<Option<String>, ApiError> {
+    credential_value(std::env::var(key), || dotenv_value(key))
+}
+
+fn credential_value(
+    value: Result<String, std::env::VarError>,
+    fallback: impl FnOnce() -> Option<String>,
+) -> Result<Option<String>, ApiError> {
+    let value = match value {
+        Ok(value) => Some(value),
+        Err(std::env::VarError::NotPresent) => fallback(),
+        Err(error) => return Err(ApiError::from(error)),
+    };
+    Ok(value.filter(|v| !v.trim().is_empty()))
+}
+
 fn env_or_dotenv_present(key: &str) -> bool {
-    match std::env::var(key) {
-        Ok(value) if !value.is_empty() => true,
-        Ok(_) | Err(std::env::VarError::NotPresent) => {
-            dotenv_value(key).is_some_and(|value| !value.is_empty())
-        }
-        Err(_) => false,
-    }
+    read_env_non_empty(key).ok().flatten().is_some()
 }
 
 /// Produce a hint string describing the first foreign provider credential
@@ -476,6 +509,31 @@ pub(crate) fn dotenv_value(key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_missing_variable_may_fall_back_to_dotenv() {
+        use super::credential_value;
+        for value in ["", "   "] {
+            assert_eq!(
+                credential_value(Ok(value.into()), || panic!("masked")).unwrap(),
+                None
+            );
+        }
+        assert_eq!(
+            credential_value(Ok("host".into()), || panic!("overridden"))
+                .unwrap()
+                .as_deref(),
+            Some("host")
+        );
+        assert_eq!(
+            credential_value(Err(std::env::VarError::NotPresent), || Some(
+                "workspace".into()
+            ))
+            .unwrap()
+            .as_deref(),
+            Some("workspace")
+        );
+    }
+
     use std::ffi::OsString;
     use std::sync::{Mutex, OnceLock};
 
@@ -538,6 +596,40 @@ mod tests {
         assert_eq!(resolve_model_alias("grok"), "grok-3");
         assert_eq!(resolve_model_alias("grok-mini"), "grok-3-mini");
         assert_eq!(resolve_model_alias("grok-2"), "grok-2");
+    }
+
+    #[test]
+    fn native_route_has_a_single_owner_for_known_bare_and_qualified_ids() {
+        for (model, owner) in [
+            ("gpt-4.1-mini", "OPENAI_API_KEY"),
+            ("o3", "OPENAI_API_KEY"),
+            ("o4-mini", "OPENAI_API_KEY"),
+            ("grok-3", "XAI_API_KEY"),
+            ("claude-sonnet-4-6", "ANTHROPIC_API_KEY"),
+            ("xynapse-sonnet-4-6", "ANTHROPIC_API_KEY"),
+        ] {
+            assert!(super::is_unambiguous_model_id(model));
+            assert_eq!(super::metadata_for_model(model).unwrap().auth_env, owner);
+        }
+        for (model, owner) in [
+            ("openai/anthropic/claude-sonnet-4-6", "OPENAI_API_KEY"),
+            ("anthropic/gpt-4.1-mini", "ANTHROPIC_API_KEY"),
+            ("anthropic/claude-sonnet-4-6", "ANTHROPIC_API_KEY"),
+            ("xai/grok-3", "XAI_API_KEY"),
+            ("yandex/gpt://folder/qwen/latest", "YANDEX_API_KEY"),
+        ] {
+            assert_eq!(super::metadata_for_model(model).unwrap().auth_env, owner);
+        }
+        for id in [
+            "qwen-plus",
+            "kimi-k2.5",
+            "gpt-",
+            "gpt_4",
+            "o1other",
+            "gpt-4 x",
+        ] {
+            assert!(!super::is_unambiguous_model_id(id));
+        }
     }
 
     #[test]

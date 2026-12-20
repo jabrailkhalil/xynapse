@@ -78,6 +78,7 @@ export class VsCodeExtension {
   private editDecorationManager: EditDecorationManager;
   private verticalDiffManager: VerticalDiffManager;
   webviewProtocolPromise: Promise<VsCodeWebviewProtocol>;
+  readonly commandsReady: Promise<void>;
   private core: Core;
   private battery: Battery;
   private workOsAuthProvider: WorkOsAuthProvider;
@@ -484,7 +485,7 @@ export class VsCodeExtension {
     );
 
     // Commands
-    void registerAllCommands(
+    this.commandsReady = registerAllCommands(
       context,
       this.ide,
       context,

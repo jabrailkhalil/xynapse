@@ -77,6 +77,7 @@ export async function evaluateToolPolicies(
   activeTools: Tool[],
   generatedToolCalls: ToolCallState[],
   toolPolicies: ToolPolicies,
+  signal?: AbortSignal,
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
@@ -90,6 +91,7 @@ export async function evaluateToolPolicies(
     ),
   );
 
+  if (signal?.aborted) return [];
   const disabledResults = policyResults.filter(
     ({ policy }) => policy === "disabled",
   );

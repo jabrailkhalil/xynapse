@@ -52,5 +52,9 @@ export const selectDefaultContextProviders = createSelector(
 
 export const selectUseActiveFile = createSelector(
   [(state: RootState) => state.config.config.experimental?.defaultContext],
-  (defaultContext) => defaultContext?.includes("activeFile" as any),
+  (defaults) =>
+    defaults?.some((entry) => {
+      const name = typeof entry === "string" ? entry : entry.name;
+      return name === "activeFile" || name === "currentFile";
+    }) ?? false,
 );

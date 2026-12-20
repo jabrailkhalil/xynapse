@@ -19,16 +19,20 @@ import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { selectSelectedChatModel } from "../../redux/slices/configSlice";
 import { selectSelectedProfile } from "../../redux/slices/profilesSlice";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
-import { streamResponseThunk } from "../../redux/thunks/streamResponse";
+import {
+  streamResponseThunk,
+  type ChatSubmission,
+} from "../../redux/thunks/streamResponse";
 import { isLocalProfile } from "../../util";
 import { analyzeError } from "../../util/errorAnalysis";
 import { OutOfCreditsDialog } from "./OutOfCreditsDialog";
 
 interface StreamErrorProps {
   error: unknown;
+  getRetry?: () => ChatSubmission | undefined;
 }
 
-const StreamErrorDialog = ({ error }: StreamErrorProps) => {
+const StreamErrorDialog = ({ error, getRetry }: StreamErrorProps) => {
   const dispatch = useAppDispatch();
   const ideMessenger = useContext(IdeMessengerContext);
   const selectedModel = useAppSelector(selectSelectedChatModel);
@@ -55,8 +59,6 @@ const StreamErrorDialog = ({ error }: StreamErrorProps) => {
     void navigator.clipboard.writeText(parsedError);
   };
 
-  const history = useAppSelector((store) => store.session.history);
-
   const checkKeysButton = apiKeyUrl ? (
     <GhostButton
       className="flex items-center"
@@ -79,41 +81,31 @@ const StreamErrorDialog = ({ error }: StreamErrorProps) => {
     </GhostButton>
   );
 
-  const resubmitButton = (
+  const resubmitButton = getRetry && (
     <GhostButton
       className="flex items-center"
       onClick={() => {
-        let index = -1;
-        for (let i = history.length - 1; i >= 0; i--) {
-          if (
-            history[i].message.role === "user" ||
-            history[i].message.role === "tool"
-          ) {
-            index = i;
-            break;
-          }
-        }
-
-        if (!mainEditor) {
-          console.error("Main editor not found, cannot resubmit message.");
-          return;
-        }
-
-        const editorState =
-          index === -1 ? mainEditor.getJSON() : history[index].editorState;
-
-        void dispatch(
-          streamResponseThunk({
-            editorState,
-            modifiers: {
-              noContext: true,
-              useCodebase: false,
-            },
-            index: index === -1 ? 0 : index,
-          }),
-        );
+        const draft = getRetry();
         dispatch(setShowDialog(false));
         dispatch(setDialogMessage(undefined));
+        if (!draft) {
+          ideMessenger.post("showToast", [
+            "warning",
+            "The chat or model changed. Review the draft before sending it again.",
+          ]);
+          return;
+        }
+        // Cancellation can restore the failed draft. Keep unrelated typing.
+        if (
+          mainEditor &&
+          !mainEditor.isDestroyed &&
+          mainEditor.state.doc.eq(
+            mainEditor.schema.nodeFromJSON(draft.editorState),
+          )
+        ) {
+          mainEditor.commands.clearContent();
+        }
+        void dispatch(streamResponseThunk(draft));
       }}
     >
       <ArrowPathIcon className="mr-1.5 h-3.5 w-3.5" />
@@ -290,7 +282,9 @@ const StreamErrorDialog = ({ error }: StreamErrorProps) => {
           <GhostButton
             className="flex flex-row items-center gap-2 rounded px-3 py-1.5"
             onClick={() => {
-              const issueTitle = `Error: ${selectedModel?.title || "Model"} - ${statusCode || "Unknown error"}`;
+              const issueTitle = `Error: ${selectedModel?.title || "Model"} - ${
+                statusCode || "Unknown error"
+              }`;
               const issueBody = `**Error Details**
 
 Model: ${selectedModel?.title || "Unknown"}
@@ -305,7 +299,9 @@ ${parsedError}
 **Additional Context**
 Please add any additional context about the error here
 `;
-              const url = `https://github.com/xynapse-dev/xynapse/issues/new?title=${encodeURIComponent(issueTitle)}&body=${encodeURIComponent(issueBody)}`;
+              const url = `https://github.com/xynapse-dev/xynapse/issues/new?title=${encodeURIComponent(
+                issueTitle,
+              )}&body=${encodeURIComponent(issueBody)}`;
               ideMessenger.post("openUrl", url);
             }}
           >

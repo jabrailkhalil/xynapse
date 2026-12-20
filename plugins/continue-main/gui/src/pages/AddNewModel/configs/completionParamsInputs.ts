@@ -5,6 +5,8 @@ export const completionParamsInputs: Record<string, InputDescriptor> = {
     inputType: "number",
     key: "contextLength",
     label: "Context Length",
+    min: 1,
+    step: 1,
     defaultValue: undefined,
     required: false,
   },

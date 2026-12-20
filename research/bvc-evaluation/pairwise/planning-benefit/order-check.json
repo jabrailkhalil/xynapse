@@ -1,0 +1,1919 @@
+{
+  "tasksHash": "270ec8560f5a7df60e8e6894efe51d5ac5d43417719d6f402872e1f2fc7058f0",
+  "qwen": {
+    "sourceSha256": "cff4858b4d83198f2a14503ac273f2cf6379cc9ebb58fda0780946bf4bf44a96",
+    "traceSha256": "462ec2c4da21ba622380a0baf80234637a563d35c39c0cc28b4688790ad522eb",
+    "tasks": [
+      {
+        "id": "cancel",
+        "n": 2,
+        "scores": [
+          2,
+          2
+        ],
+        "top": [
+          0,
+          1
+        ],
+        "orders": 2,
+        "full": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 852,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 852,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "index",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12550,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12550,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "history",
+        "n": 4,
+        "scores": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "top": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "queries": 288,
+          "queryRange": [
+            12,
+            12
+          ],
+          "tokens": 119376,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "queries": 168,
+          "queryRange": [
+            7,
+            7
+          ],
+          "tokens": 69636,
+          "abstentions": 24
+        }
+      },
+      {
+        "id": "multiroot",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 11900,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 11900,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "context",
+        "n": 3,
+        "scores": [
+          4,
+          2,
+          6
+        ],
+        "top": [
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            0,
+            0,
+            6
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 12039,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            6
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 12039,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "diff",
+        "n": 2,
+        "scores": [
+          2,
+          2
+        ],
+        "top": [
+          0,
+          1
+        ],
+        "orders": 2,
+        "full": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 828,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 828,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "offline",
+        "n": 4,
+        "scores": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "top": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "queries": 288,
+          "queryRange": [
+            12,
+            12
+          ],
+          "tokens": 122256,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "queries": 168,
+          "queryRange": [
+            7,
+            7
+          ],
+          "tokens": 71316,
+          "abstentions": 24
+        }
+      },
+      {
+        "id": "profiles",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12820,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12820,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "budget",
+        "n": 4,
+        "scores": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "top": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "queries": 288,
+          "queryRange": [
+            12,
+            12
+          ],
+          "tokens": 120672,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "queries": 168,
+          "queryRange": [
+            7,
+            7
+          ],
+          "tokens": 70392,
+          "abstentions": 24
+        }
+      },
+      {
+        "id": "rename",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12330,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12330,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "queue",
+        "n": 3,
+        "scores": [
+          4,
+          2,
+          6
+        ],
+        "top": [
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            0,
+            0,
+            6
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 12579,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            6
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 12579,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "theme",
+        "n": 2,
+        "scores": [
+          2,
+          2
+        ],
+        "top": [
+          0,
+          1
+        ],
+        "orders": 2,
+        "full": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 874,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 874,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "diagnostics",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12640,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12640,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "session",
+        "n": 4,
+        "scores": [
+          4,
+          10,
+          6,
+          4
+        ],
+        "top": [
+          1
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            0,
+            24,
+            0,
+            0
+          ],
+          "queries": 190,
+          "queryRange": [
+            5,
+            11
+          ],
+          "tokens": 77950,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            18,
+            0,
+            0
+          ],
+          "queries": 162,
+          "queryRange": [
+            5,
+            8
+          ],
+          "tokens": 66470,
+          "abstentions": 6
+        }
+      },
+      {
+        "id": "switch",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12550,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 12550,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "audit",
+        "n": 4,
+        "scores": [
+          4,
+          12,
+          4,
+          4
+        ],
+        "top": [
+          1
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            0,
+            24,
+            0,
+            0
+          ],
+          "queries": 144,
+          "queryRange": [
+            5,
+            8
+          ],
+          "tokens": 63080,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            24,
+            0,
+            0
+          ],
+          "queries": 144,
+          "queryRange": [
+            5,
+            8
+          ],
+          "tokens": 63080,
+          "abstentions": 0
+        }
+      }
+    ],
+    "aggregates": {
+      "all": {
+        "exhaustive": {
+          "cases": 174,
+          "queries": 1740,
+          "tokens": 731888,
+          "certificates": 174,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 81,
+          "firstByPriority": 130,
+          "fewerQueries": 0
+        },
+        "full": {
+          "cases": 174,
+          "queries": 1440,
+          "tokens": 605296,
+          "certificates": 174,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 81,
+          "firstByPriority": 130,
+          "fewerQueries": 98
+        },
+        "limited": {
+          "cases": 174,
+          "queries": 1052,
+          "tokens": 442856,
+          "certificates": 96,
+          "abstentions": 78,
+          "differencesFromExhaustive": 78,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 27,
+          "firstByPriority": 58,
+          "fewerQueries": 170
+        }
+      },
+      "bySize": {
+        "2": {
+          "exhaustive": {
+            "cases": 6,
+            "queries": 12,
+            "tokens": 5108,
+            "certificates": 6,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 3,
+            "firstByPriority": 6,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 6,
+            "queries": 6,
+            "tokens": 2554,
+            "certificates": 6,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 3,
+            "firstByPriority": 6,
+            "fewerQueries": 6
+          },
+          "limited": {
+            "cases": 6,
+            "queries": 6,
+            "tokens": 2554,
+            "certificates": 6,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 3,
+            "firstByPriority": 6,
+            "fewerQueries": 6
+          }
+        },
+        "3": {
+          "exhaustive": {
+            "cases": 48,
+            "queries": 288,
+            "tokens": 121404,
+            "certificates": 48,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 24,
+            "firstByPriority": 40,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 48,
+            "queries": 236,
+            "tokens": 99408,
+            "certificates": 48,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 24,
+            "firstByPriority": 40,
+            "fewerQueries": 44
+          },
+          "limited": {
+            "cases": 48,
+            "queries": 236,
+            "tokens": 99408,
+            "certificates": 48,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 24,
+            "firstByPriority": 40,
+            "fewerQueries": 44
+          }
+        },
+        "4": {
+          "exhaustive": {
+            "cases": 120,
+            "queries": 1440,
+            "tokens": 605376,
+            "certificates": 120,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 54,
+            "firstByPriority": 84,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 120,
+            "queries": 1198,
+            "tokens": 503334,
+            "certificates": 120,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 54,
+            "firstByPriority": 84,
+            "fewerQueries": 48
+          },
+          "limited": {
+            "cases": 120,
+            "queries": 810,
+            "tokens": 340894,
+            "certificates": 42,
+            "abstentions": 78,
+            "differencesFromExhaustive": 78,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 0,
+            "firstByPriority": 12,
+            "fewerQueries": 120
+          }
+        }
+      },
+      "uniqueMaximum": {
+        "exhaustive": {
+          "cases": 60,
+          "queries": 648,
+          "tokens": 274728,
+          "certificates": 60,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 0,
+          "firstByPriority": 16,
+          "fewerQueries": 0
+        },
+        "full": {
+          "cases": 60,
+          "queries": 390,
+          "tokens": 165648,
+          "certificates": 60,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 0,
+          "firstByPriority": 16,
+          "fewerQueries": 56
+        },
+        "limited": {
+          "cases": 60,
+          "queries": 362,
+          "tokens": 154168,
+          "certificates": 54,
+          "abstentions": 6,
+          "differencesFromExhaustive": 6,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 0,
+          "firstByPriority": 16,
+          "fewerQueries": 56
+        }
+      },
+      "tiedMaximum": {
+        "exhaustive": {
+          "cases": 114,
+          "queries": 1092,
+          "tokens": 457160,
+          "certificates": 114,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 81,
+          "firstByPriority": 114,
+          "fewerQueries": 0
+        },
+        "full": {
+          "cases": 114,
+          "queries": 1050,
+          "tokens": 439648,
+          "certificates": 114,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 81,
+          "firstByPriority": 114,
+          "fewerQueries": 42
+        },
+        "limited": {
+          "cases": 114,
+          "queries": 690,
+          "tokens": 288688,
+          "certificates": 42,
+          "abstentions": 72,
+          "differencesFromExhaustive": 72,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 27,
+          "firstByPriority": 42,
+          "fewerQueries": 114
+        }
+      },
+      "expectedTotals": {
+        "divisor": 24,
+        "numerators": {
+          "exhaustive": {
+            "cases": 384,
+            "queries": 2736,
+            "tokens": 1152288,
+            "certificates": 384,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 186,
+            "firstByPriority": 316,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 384,
+            "queries": 2214,
+            "tokens": 931614,
+            "certificates": 384,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 186,
+            "firstByPriority": 316,
+            "fewerQueries": 296
+          },
+          "limited": {
+            "cases": 384,
+            "queries": 1826,
+            "tokens": 769174,
+            "certificates": 306,
+            "abstentions": 78,
+            "differencesFromExhaustive": 78,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 132,
+            "firstByPriority": 244,
+            "fewerQueries": 368
+          }
+        }
+      }
+    }
+  },
+  "yandex": {
+    "sourceSha256": "03efa0ad85252ad6288abefd67c6e282b9de2b6e56e2d146a1ae878592d50c5f",
+    "traceSha256": "734990a89542f80f96be9a442487366524fa683ec9b8351590f318c518c1fb81",
+    "tasks": [
+      {
+        "id": "cancel",
+        "n": 2,
+        "scores": [
+          0,
+          4
+        ],
+        "top": [
+          1
+        ],
+        "orders": 2,
+        "full": {
+          "wins": [
+            0,
+            2
+          ],
+          "queries": 3,
+          "queryRange": [
+            1,
+            2
+          ],
+          "tokens": 1152,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            2
+          ],
+          "queries": 3,
+          "queryRange": [
+            1,
+            2
+          ],
+          "tokens": 1152,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "index",
+        "n": 3,
+        "scores": [
+          4,
+          2,
+          6
+        ],
+        "top": [
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            0,
+            0,
+            6
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 10907,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            6
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 10907,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "history",
+        "n": 4,
+        "scores": [
+          2,
+          6,
+          10,
+          6
+        ],
+        "top": [
+          2
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            0,
+            0,
+            24,
+            0
+          ],
+          "queries": 192,
+          "queryRange": [
+            5,
+            11
+          ],
+          "tokens": 71113,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            17,
+            0
+          ],
+          "queries": 161,
+          "queryRange": [
+            5,
+            8
+          ],
+          "tokens": 59653,
+          "abstentions": 7
+        }
+      },
+      {
+        "id": "multiroot",
+        "n": 3,
+        "scores": [
+          6,
+          0,
+          6
+        ],
+        "top": [
+          0,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            3,
+            0,
+            3
+          ],
+          "queries": 24,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 8864,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            3,
+            0,
+            3
+          ],
+          "queries": 24,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 8864,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "context",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 11220,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 11220,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "diff",
+        "n": 2,
+        "scores": [
+          2,
+          2
+        ],
+        "top": [
+          0,
+          1
+        ],
+        "orders": 2,
+        "full": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 766,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            1,
+            1
+          ],
+          "queries": 2,
+          "queryRange": [
+            1,
+            1
+          ],
+          "tokens": 766,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "offline",
+        "n": 4,
+        "scores": [
+          6,
+          6,
+          6,
+          6
+        ],
+        "top": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            6,
+            6,
+            6,
+            6
+          ],
+          "queries": 288,
+          "queryRange": [
+            12,
+            12
+          ],
+          "tokens": 105552,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "queries": 168,
+          "queryRange": [
+            7,
+            7
+          ],
+          "tokens": 61572,
+          "abstentions": 24
+        }
+      },
+      {
+        "id": "profiles",
+        "n": 3,
+        "scores": [
+          6,
+          4,
+          2
+        ],
+        "top": [
+          0
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            6,
+            0,
+            0
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 10655,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            6,
+            0,
+            0
+          ],
+          "queries": 28,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 10655,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "budget",
+        "n": 4,
+        "scores": [
+          5,
+          10,
+          3,
+          6
+        ],
+        "top": [
+          1
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            0,
+            24,
+            0,
+            0
+          ],
+          "queries": 185,
+          "queryRange": [
+            5,
+            11
+          ],
+          "tokens": 70500,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            18,
+            0,
+            0
+          ],
+          "queries": 161,
+          "queryRange": [
+            5,
+            8
+          ],
+          "tokens": 61305,
+          "abstentions": 6
+        }
+      },
+      {
+        "id": "rename",
+        "n": 3,
+        "scores": [
+          8,
+          4,
+          0
+        ],
+        "top": [
+          0
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            6,
+            0,
+            0
+          ],
+          "queries": 20,
+          "queryRange": [
+            3,
+            4
+          ],
+          "tokens": 7742,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            6,
+            0,
+            0
+          ],
+          "queries": 20,
+          "queryRange": [
+            3,
+            4
+          ],
+          "tokens": 7742,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "queue",
+        "n": 3,
+        "scores": [
+          0,
+          6,
+          6
+        ],
+        "top": [
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            0,
+            3,
+            3
+          ],
+          "queries": 24,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 9864,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            3,
+            3
+          ],
+          "queries": 24,
+          "queryRange": [
+            3,
+            6
+          ],
+          "tokens": 9864,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "theme",
+        "n": 2,
+        "scores": [
+          0,
+          4
+        ],
+        "top": [
+          1
+        ],
+        "orders": 2,
+        "full": {
+          "wins": [
+            0,
+            2
+          ],
+          "queries": 3,
+          "queryRange": [
+            1,
+            2
+          ],
+          "tokens": 1179,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            2
+          ],
+          "queries": 3,
+          "queryRange": [
+            1,
+            2
+          ],
+          "tokens": 1179,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "diagnostics",
+        "n": 3,
+        "scores": [
+          8,
+          2,
+          2
+        ],
+        "top": [
+          0
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            6,
+            0,
+            0
+          ],
+          "queries": 20,
+          "queryRange": [
+            3,
+            4
+          ],
+          "tokens": 7705,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            6,
+            0,
+            0
+          ],
+          "queries": 20,
+          "queryRange": [
+            3,
+            4
+          ],
+          "tokens": 7705,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "session",
+        "n": 4,
+        "scores": [
+          4,
+          8,
+          6,
+          6
+        ],
+        "top": [
+          1
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            0,
+            24,
+            0,
+            0
+          ],
+          "queries": 242,
+          "queryRange": [
+            7,
+            12
+          ],
+          "tokens": 90903,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            4,
+            0,
+            0
+          ],
+          "queries": 168,
+          "queryRange": [
+            6,
+            8
+          ],
+          "tokens": 63127,
+          "abstentions": 20
+        }
+      },
+      {
+        "id": "switch",
+        "n": 3,
+        "scores": [
+          4,
+          4,
+          4
+        ],
+        "top": [
+          0,
+          1,
+          2
+        ],
+        "orders": 6,
+        "full": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 11300,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            2,
+            2,
+            2
+          ],
+          "queries": 30,
+          "queryRange": [
+            5,
+            5
+          ],
+          "tokens": 11300,
+          "abstentions": 0
+        }
+      },
+      {
+        "id": "audit",
+        "n": 4,
+        "scores": [
+          8,
+          12,
+          2,
+          2
+        ],
+        "top": [
+          1
+        ],
+        "orders": 24,
+        "full": {
+          "wins": [
+            0,
+            24,
+            0,
+            0
+          ],
+          "queries": 152,
+          "queryRange": [
+            5,
+            10
+          ],
+          "tokens": 60248,
+          "abstentions": 0
+        },
+        "limited": {
+          "wins": [
+            0,
+            18,
+            0,
+            0
+          ],
+          "queries": 144,
+          "queryRange": [
+            5,
+            8
+          ],
+          "tokens": 57092,
+          "abstentions": 6
+        }
+      }
+    ],
+    "aggregates": {
+      "all": {
+        "exhaustive": {
+          "cases": 174,
+          "queries": 1740,
+          "tokens": 658736,
+          "certificates": 174,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 33,
+          "firstByPriority": 80,
+          "fewerQueries": 0
+        },
+        "full": {
+          "cases": 174,
+          "queries": 1271,
+          "tokens": 479670,
+          "certificates": 174,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 33,
+          "firstByPriority": 80,
+          "fewerQueries": 134
+        },
+        "limited": {
+          "cases": 174,
+          "queries": 1014,
+          "tokens": 384103,
+          "certificates": 111,
+          "abstentions": 63,
+          "differencesFromExhaustive": 63,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 15,
+          "firstByPriority": 54,
+          "fewerQueries": 164
+        }
+      },
+      "bySize": {
+        "2": {
+          "exhaustive": {
+            "cases": 6,
+            "queries": 12,
+            "tokens": 4640,
+            "certificates": 6,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 1,
+            "firstByPriority": 4,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 6,
+            "queries": 8,
+            "tokens": 3097,
+            "certificates": 6,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 1,
+            "firstByPriority": 4,
+            "fewerQueries": 4
+          },
+          "limited": {
+            "cases": 6,
+            "queries": 8,
+            "tokens": 3097,
+            "certificates": 6,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 1,
+            "firstByPriority": 4,
+            "fewerQueries": 4
+          }
+        },
+        "3": {
+          "exhaustive": {
+            "cases": 48,
+            "queries": 288,
+            "tokens": 110616,
+            "certificates": 48,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 14,
+            "firstByPriority": 28,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 48,
+            "queries": 204,
+            "tokens": 78257,
+            "certificates": 48,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 14,
+            "firstByPriority": 28,
+            "fewerQueries": 40
+          },
+          "limited": {
+            "cases": 48,
+            "queries": 204,
+            "tokens": 78257,
+            "certificates": 48,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 14,
+            "firstByPriority": 28,
+            "fewerQueries": 40
+          }
+        },
+        "4": {
+          "exhaustive": {
+            "cases": 120,
+            "queries": 1440,
+            "tokens": 543480,
+            "certificates": 120,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 18,
+            "firstByPriority": 48,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 120,
+            "queries": 1059,
+            "tokens": 398316,
+            "certificates": 120,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 18,
+            "firstByPriority": 48,
+            "fewerQueries": 90
+          },
+          "limited": {
+            "cases": 120,
+            "queries": 802,
+            "tokens": 302749,
+            "certificates": 57,
+            "abstentions": 63,
+            "differencesFromExhaustive": 63,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 0,
+            "firstByPriority": 22,
+            "fewerQueries": 120
+          }
+        }
+      },
+      "uniqueMaximum": {
+        "exhaustive": {
+          "cases": 124,
+          "queries": 1304,
+          "tokens": 496536,
+          "certificates": 124,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 0,
+          "firstByPriority": 34,
+          "fewerQueries": 0
+        },
+        "full": {
+          "cases": 124,
+          "queries": 873,
+          "tokens": 332104,
+          "certificates": 124,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 0,
+          "firstByPriority": 34,
+          "fewerQueries": 112
+        },
+        "limited": {
+          "cases": 124,
+          "queries": 736,
+          "tokens": 280517,
+          "certificates": 85,
+          "abstentions": 39,
+          "differencesFromExhaustive": 39,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 0,
+          "firstByPriority": 32,
+          "fewerQueries": 118
+        }
+      },
+      "tiedMaximum": {
+        "exhaustive": {
+          "cases": 50,
+          "queries": 436,
+          "tokens": 162200,
+          "certificates": 50,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 33,
+          "firstByPriority": 46,
+          "fewerQueries": 0
+        },
+        "full": {
+          "cases": 50,
+          "queries": 398,
+          "tokens": 147566,
+          "certificates": 50,
+          "abstentions": 0,
+          "differencesFromExhaustive": 0,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 33,
+          "firstByPriority": 46,
+          "fewerQueries": 22
+        },
+        "limited": {
+          "cases": 50,
+          "queries": 278,
+          "tokens": 103586,
+          "certificates": 26,
+          "abstentions": 24,
+          "differencesFromExhaustive": 24,
+          "wrongWinners": 0,
+          "differentFromOriginalWinner": 15,
+          "firstByPriority": 22,
+          "fewerQueries": 46
+        }
+      },
+      "expectedTotals": {
+        "divisor": 24,
+        "numerators": {
+          "exhaustive": {
+            "cases": 384,
+            "queries": 2736,
+            "tokens": 1041624,
+            "certificates": 384,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 86,
+            "firstByPriority": 208,
+            "fewerQueries": 0
+          },
+          "full": {
+            "cases": 384,
+            "queries": 1971,
+            "tokens": 748508,
+            "certificates": 384,
+            "abstentions": 0,
+            "differencesFromExhaustive": 0,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 86,
+            "firstByPriority": 208,
+            "fewerQueries": 298
+          },
+          "limited": {
+            "cases": 384,
+            "queries": 1714,
+            "tokens": 652941,
+            "certificates": 321,
+            "abstentions": 63,
+            "differencesFromExhaustive": 63,
+            "wrongWinners": 0,
+            "differentFromOriginalWinner": 68,
+            "firstByPriority": 182,
+            "fewerQueries": 328
+          }
+        }
+      }
+    }
+  }
+}

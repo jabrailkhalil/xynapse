@@ -116,11 +116,22 @@ export function useMainEditorWebviewListeners({
       const contextItem = rifWithContentsToContextItem(
         data.rangeInFileWithContents,
       );
+      const { range } = data.rangeInFileWithContents;
 
       let index = 0;
       for (const el of editor.getJSON()?.content ?? []) {
-        // Prevent exact duplicate code blocks
-        if (el.attrs?.item?.name === contextItem.name) {
+        // A basename and line numbers alone can identify several excerpts.
+        const existing = el.attrs?.item;
+        const previous = el.attrs?.selectionRange;
+        if (
+          el.type === CodeBlock.name &&
+          existing?.uri?.value === contextItem.uri?.value &&
+          existing?.content === contextItem.content &&
+          previous?.start?.line === range.start.line &&
+          previous?.start?.character === range.start.character &&
+          previous?.end?.line === range.end.line &&
+          previous?.end?.character === range.end.character
+        ) {
           return;
         }
 
@@ -138,6 +149,7 @@ export function useMainEditorWebviewListeners({
           attrs: {
             item: contextItem,
             inputId,
+            selectionRange: range,
           },
         })
         .run();

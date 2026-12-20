@@ -2,6 +2,7 @@ import { MessagePart, RangeInFile, SlashCommandDescWithSource } from "core";
 import { stripImages } from "core/util/messageContent";
 import posthog from "posthog-js";
 import { IIdeMessenger } from "../../../../context/IdeMessenger";
+import { isPlanner } from "./planningInput";
 import { renderMcpPrompt } from "./renderMcpPrompt";
 import { getRenderedV1Prompt } from "./renderPromptv1";
 import { getPromptV2ContextRequests } from "./renderPromptv2";
@@ -17,6 +18,7 @@ export async function renderSlashCommandPrompt(
   availableSlashCommands: SlashCommandDescWithSource[],
   selectedCode: RangeInFile[],
   promptBlockContent?: string,
+  plannerTask?: string,
 ): Promise<{
   slashedParts: MessagePart[];
   legacyCommandWithInput?: {
@@ -53,12 +55,18 @@ export async function renderSlashCommandPrompt(
   const slashedParts: MessagePart[] = [...nonTextParts];
 
   const userInput = stripImages(textParts).trimStart();
+  // Code excerpts travel in selectedCode, never through the flag parser.
+  const commandInput = isPlanner(command)
+    ? plannerTask ?? userInput
+    : userInput;
 
   // For legacy commands, prepend hidden promptBlockContent to input
   // This allows dialogs (like Council) to pass structured data without it being visible in chat
   const legacyInput = promptBlockContent
-    ? (userInput ? promptBlockContent + "\n" + userInput : promptBlockContent)
-    : userInput;
+    ? commandInput
+      ? promptBlockContent + "\n" + commandInput
+      : promptBlockContent
+    : commandInput;
 
   const legacyCommandWithInput = command.isLegacy
     ? {
@@ -78,7 +86,9 @@ export async function renderSlashCommandPrompt(
        */
       slashedParts.push({
         type: "text",
-        text: `/${command.name}${command.prompt ? " " + command.prompt : ""}${userInput ? " " + userInput : ""}`,
+        text: `/${command.name}${command.prompt ? " " + command.prompt : ""}${
+          userInput ? " " + userInput : ""
+        }`,
       });
       break;
     case "mcp-prompt":

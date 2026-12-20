@@ -15,9 +15,12 @@ export const SlashCommand = Node.create<SlashCommandOptions>({
   addOptions() {
     return {
       suggestion: {
-        allow: ({ editor }) =>
-          // the first character is "/". we want to avoid slash commands when there is a space after it
-          editor.getText().at(1) !== " ",
+        allow: ({ state, range }) => {
+          // A pasted planner task has already completed the command name.
+          // An empty suggestion popup would otherwise swallow Enter.
+          const text = state.doc.textBetween(range.from, range.to);
+          return !/^\/(?:\s|(?:bvc|council)\s)/i.test(text);
+        },
         char: "/",
         pluginKey: new PluginKey(this.name),
         startOfLine: true,

@@ -1,330 +1,65 @@
-import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
-import { useContext, useEffect, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
-import { Button, Input, StyledActionButton } from "../components";
-import Alert from "../components/gui/Alert";
-import ModelSelectionListbox from "../components/modelSelection/ModelSelectionListbox";
-import { useAuth } from "../context/Auth";
-import { IdeMessengerContext } from "../context/IdeMessenger";
-import { completionParamsInputs } from "../pages/AddNewModel/configs/completionParamsInputs";
-import { DisplayInfo } from "../pages/AddNewModel/configs/models";
-import {
-  ProviderInfo,
-  providers,
-} from "../pages/AddNewModel/configs/providers";
-import { useAppDispatch } from "../redux/hooks";
-import { updateSelectedModelByRole } from "../redux/thunks/updateSelectedModelByRole";
+import { useState } from "react";
+import { Button } from "../components/ui";
+import { SingleModelForm } from "../pages/AddNewModel/SingleModelForm";
 import { YandexCloudForm } from "./YandexCloudForm";
 
 interface AddModelFormProps {
   onDone: () => void;
   hideFreeTrialLimitMessage?: boolean;
+  initialProviderId?: string;
+  targetRole?: "chat" | "edit";
 }
 
-// Xynapse: updated documentation URLs
-const MODEL_PROVIDERS_URL =
-  "https://docs.continue.dev/customize/model-providers";
-const CODESTRAL_URL = "https://console.mistral.ai/codestral";
-const XYNAPSE_SETUP_URL = "https://docs.continue.dev/setup/overview";
-
-export function AddModelForm(props: AddModelFormProps) {
-  const [tab, setTab] = useState<"yandex" | "manual">("yandex");
+export function AddModelForm({
+  onDone,
+  initialProviderId,
+  targetRole,
+}: AddModelFormProps) {
+  const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState(
+    !!initialProviderId || targetRole === "edit",
+  );
   return (
-    <div className="mx-auto max-w-md p-4">
-      <div className="mb-5 flex gap-2" aria-label="Connection options">
+    <div className="mx-auto box-border w-full max-w-md p-4">
+      <h2 className="m-0 text-xl">Connect models</h2>
+      <div
+        role="group"
+        aria-label="Connection options"
+        className="bg-input my-4 grid grid-cols-2 gap-1 rounded-lg p-1"
+      >
         <Button
           type="button"
-          aria-pressed={tab === "yandex"}
-          onClick={() => setTab("yandex")}
+          className="m-0 py-2"
+          disabled={busy}
+          variant={manual ? "ghost" : "primary"}
+          aria-pressed={!manual}
+          onClick={() => setManual(false)}
         >
           Yandex Cloud
         </Button>
         <Button
           type="button"
-          aria-pressed={tab === "manual"}
-          onClick={() => setTab("manual")}
+          className="m-0 py-2"
+          disabled={busy}
+          variant={manual ? "primary" : "ghost"}
+          aria-pressed={manual}
+          onClick={() => setManual(true)}
         >
           Single model
         </Button>
       </div>
-      {tab === "yandex" ? (
-        <YandexCloudForm onDone={props.onDone} />
+      {manual ? (
+        <SingleModelForm
+          initialProviderId={initialProviderId}
+          targetRole={targetRole}
+          onDone={onDone}
+          busy={busy}
+          onBusyChange={setBusy}
+        />
       ) : (
-        <SingleModelForm {...props} />
+        <YandexCloudForm onDone={onDone} onBusyChange={setBusy} />
       )}
     </div>
-  );
-}
-
-function SingleModelForm({
-  onDone,
-  hideFreeTrialLimitMessage,
-}: AddModelFormProps) {
-  // Xynapse: default to YandexGPT
-  const [selectedProvider, setSelectedProvider] = useState<ProviderInfo>(
-    providers["yandex_gpt"]!,
-  );
-  const dispatch = useAppDispatch();
-  const { selectedProfile } = useAuth();
-  const [selectedModel, setSelectedModel] = useState(
-    selectedProvider.packages[0],
-  );
-  const formMethods = useForm();
-  const ideMessenger = useContext(IdeMessengerContext);
-
-  // Xynapse: featured providers
-  const popularProviderTitles = ["Yandex Cloud", "GigaChat"];
-
-  const allProviders = Object.entries(providers)
-    .filter(([key]) => !["openai-aiohttp"].includes(key))
-    .map(([, provider]) => provider)
-    .filter((provider) => !!provider)
-    .map((provider) => provider!); // for type checking
-
-  // Xynapse: preserve order from popularProviderTitles
-  const popularProviders = popularProviderTitles
-    .map((title) => allProviders.find((p) => p.title === title))
-    .filter((provider): provider is ProviderInfo => !!provider);
-
-  const otherProviders = allProviders
-    .filter((provider) => !popularProviderTitles.includes(provider.title))
-    .sort((a, b) => a.title.localeCompare(b.title));
-
-  const selectedProviderApiKeyUrl = selectedModel.params.model.startsWith(
-    "codestral",
-  )
-    ? CODESTRAL_URL
-    : selectedProvider.apiKeyUrl;
-
-  function isDisabled() {
-    if (selectedProvider.downloadUrl) {
-      return false;
-    }
-
-    const required = selectedProvider.collectInputFor
-      ?.filter((input) => input.required)
-      .map((input) => {
-        const value = formMethods.watch(input.key);
-        return value;
-      });
-
-    return !required?.every((value) => value !== undefined && value.length > 0);
-  }
-
-  useEffect(() => {
-    setSelectedModel(selectedProvider.packages[0]);
-  }, [selectedProvider]);
-
-  function onSubmit() {
-    const apiKey = formMethods.watch("apiKey");
-    const hasValidApiKey = apiKey !== undefined && apiKey !== "";
-
-    const reqInputFields: Record<string, any> = {};
-    for (let input of selectedProvider.collectInputFor ?? []) {
-      reqInputFields[input.key] = formMethods.watch(input.key);
-    }
-
-    const model = {
-      ...selectedProvider.params,
-      ...selectedModel.params,
-      ...reqInputFields,
-      provider: selectedProvider.provider,
-      title: selectedModel.title,
-      ...(hasValidApiKey ? { apiKey } : {}),
-    };
-
-    ideMessenger.post("config/addModel", { model });
-
-    ideMessenger.post("config/openProfile", {
-      profileId: "local",
-    });
-
-    void dispatch(
-      updateSelectedModelByRole({
-        selectedProfile,
-        role: "chat",
-        modelTitle: model.title,
-      }),
-    );
-
-    onDone();
-  }
-
-  function onClickDownloadProvider() {
-    selectedProvider.downloadUrl &&
-      ideMessenger.post("openUrl", selectedProvider.downloadUrl);
-  }
-
-  return (
-    <FormProvider {...formMethods}>
-      <form onSubmit={formMethods.handleSubmit(onSubmit)}>
-        <div className="mx-auto max-w-md p-6">
-          <h1 className="mb-0 text-center text-2xl">Add Model</h1>
-
-          <div className="my-8 flex flex-col gap-6">
-            <div>
-              <label className="block text-sm font-medium">Provider</label>
-              <ModelSelectionListbox
-                selectedProvider={selectedProvider}
-                setSelectedProvider={(val: DisplayInfo) => {
-                  const match = [...popularProviders, ...otherProviders].find(
-                    (provider) => provider.title === val.title,
-                  );
-                  if (match) {
-                    setSelectedProvider(match);
-                  }
-                }}
-                topOptions={popularProviders}
-                otherOptions={otherProviders}
-              />
-              <span className="text-description-muted mt-1 block text-xs">
-                Can't find what you need?{" "}
-                <a
-                  className="cursor-pointer text-inherit underline hover:text-inherit"
-                  onClick={() =>
-                    ideMessenger.post("openUrl", MODEL_PROVIDERS_URL)
-                  }
-                >
-                  View all
-                </a>
-              </span>
-            </div>
-
-            {selectedProvider.downloadUrl && (
-              <div>
-                <label className="mb-1 block text-sm font-medium">
-                  Install Provider
-                </label>
-                <StyledActionButton onClick={onClickDownloadProvider}>
-                  <p className="text-sm underline">
-                    {selectedProvider.downloadUrl}
-                  </p>
-                  <ArrowTopRightOnSquareIcon width={24} height={24} />
-                </StyledActionButton>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-sm font-medium">Model</label>
-              <ModelSelectionListbox
-                selectedProvider={selectedModel}
-                setSelectedProvider={(val: DisplayInfo) => {
-                  const options =
-                    Object.entries(providers).find(
-                      ([, provider]) =>
-                        provider?.title === selectedProvider.title,
-                    )?.[1]?.packages ?? [];
-                  const match = options.find(
-                    (option) => option.title === val.title,
-                  );
-                  if (match) {
-                    setSelectedModel(match);
-                  }
-                }}
-                topOptions={
-                  Object.entries(providers).find(
-                    ([, provider]) =>
-                      provider?.title === selectedProvider.title,
-                  )?.[1]?.packages
-                }
-              />
-            </div>
-
-            {selectedModel.params.model.startsWith("codestral") && (
-              <div className="my-2">
-                <Alert>
-                  <p className="m-0 text-sm font-bold">Codestral API key</p>
-                  <p className="m-0 mt-1">
-                    Note that codestral requires a different API key from other
-                    Mistral models
-                  </p>
-                </Alert>
-              </div>
-            )}
-
-            {selectedProvider.apiKeyUrl && (
-              <div>
-                <>
-                  <label className="mb-1 block text-sm font-medium">
-                    API Key
-                  </label>
-                  <Input
-                    id="apiKey"
-                    className="w-full"
-                    type="password"
-                    placeholder={`Enter your ${selectedProvider.title} API key`}
-                    {...formMethods.register("apiKey")}
-                  />
-                  <span className="text-description-muted mt-1 block text-xs">
-                    <a
-                      className="cursor-pointer text-inherit underline hover:text-inherit hover:brightness-125"
-                      onClick={() => {
-                        if (selectedProviderApiKeyUrl) {
-                          ideMessenger.post(
-                            "openUrl",
-                            selectedProviderApiKeyUrl,
-                          );
-                        }
-                      }}
-                    >
-                      Get key
-                    </a>{" "}
-                    for {selectedProvider.title}
-                  </span>
-                </>
-              </div>
-            )}
-
-            {selectedProvider.collectInputFor &&
-              selectedProvider.collectInputFor
-                .filter(
-                  (field) =>
-                    !Object.values(completionParamsInputs).some(
-                      (input) => input.key === field.key,
-                    ) &&
-                    field.required &&
-                    field.key !== "apiKey",
-                )
-                .map((field) => (
-                  <div key={field.key}>
-                    <>
-                      <label className="mb-1 block text-sm font-medium">
-                        {field.label}
-                      </label>
-                      <Input
-                        id={field.key}
-                        className="w-full"
-                        defaultValue={field.defaultValue}
-                        placeholder={`${field.placeholder}`}
-                        {...formMethods.register(field.key)}
-                      />
-                    </>
-                  </div>
-                ))}
-          </div>
-
-          <div className="mt-4 w-full">
-            <Button type="submit" className="w-full" disabled={isDisabled()}>
-              Connect
-            </Button>
-
-            <span className="text-description-muted block w-full text-center text-xs">
-              This will update your{" "}
-              <span
-                className="cursor-pointer underline hover:brightness-125"
-                onClick={() =>
-                  ideMessenger.post("config/openProfile", {
-                    profileId: undefined,
-                  })
-                }
-              >
-                config file
-              </span>
-            </span>
-          </div>
-        </div>
-      </form>
-    </FormProvider>
   );
 }
 

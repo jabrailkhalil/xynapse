@@ -248,7 +248,7 @@ slashCommands:
   - name: "council"
     description: "Run a multi-role Council discussion"
   - name: "bvc"
-    description: "Run a BVC verification"
+    description: "Plan with BVC. Use --pairwise to compare independent plans."
 
 # Custom prompts for context menu actions
 experimental:

@@ -2,7 +2,7 @@
   "name": "xynapse-assistant",
   "icon": "media/icon.png",
   "author": "Xynapse",
-  "version": "1.0.1",
+  "version": "1.1.4",
   "repository": {
     "type": "git",
     "url": "https://github.com/jabrailkhalil/xynapse"
@@ -244,6 +244,12 @@
         "command": "xynapse.openConfigFile",
         "category": "Xynapse",
         "title": "Open Config File",
+        "group": "Xynapse"
+      },
+      {
+        "command": "xynapse.compareBvcPatches",
+        "category": "Xynapse",
+        "title": "BVC — Compare Local Patches",
         "group": "Xynapse"
       },
       {
@@ -569,6 +575,9 @@
         },
         {
           "command": "xynapse.openInNewWindow"
+        },
+        {
+          "command": "xynapse.compareBvcPatches"
         },
         {
           "command": "xynapse.runtimeDoctor"

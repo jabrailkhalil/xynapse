@@ -9,6 +9,14 @@ const flags = process.argv.slice(2);
 
 const esbuildConfig = {
   entryPoints: ["src/extension.ts"],
+  // Resolve file:../../core imports using its tsconfig even through a
+  // symlink in node_modules. Otherwise class field semantics can vary.
+  alias: {
+    core: path.resolve(__dirname, "../../../core"),
+    "@xynapse/config-yaml": path.resolve(
+      __dirname, "../../../packages/config-yaml/dist/index.js",
+    ),
+  },
   bundle: true,
   outfile: "out/extension.js",
   external: ["vscode", "esbuild", "./xhr-sync-worker.js"],

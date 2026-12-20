@@ -58,7 +58,9 @@ import {
   countTokens,
   pruneRawPromptFromTop,
 } from "./countTokens.js";
+import { assistantText, checkCompletionReason } from "./llms/chatStream.js";
 import {
+  createChatCompletionConverter,
   fromChatCompletionChunk,
   fromChatResponse,
   LlmApiRequestType,
@@ -476,28 +478,37 @@ export abstract class BaseLLM implements ILLM {
 
         return resp;
       } catch (e: any) {
-        // Capture all fetch errors to Sentry for monitoring
-        Logger.error(new Error(publicErrorMessage(e)), {
+        // Only transport classifications can cross this boundary. Interceptors
+        // can attach URLs, response bodies or credentials to otherwise public errors.
+        const status = Number.isInteger(e?.status) ? e.status : undefined;
+        const rawMessage = typeof e?.message === "string" ? e.message : "";
+        const description = publicErrorMessage({
+          name: e?.name,
+          code: e?.code,
+          cause: e?.cause,
+          status,
+        });
+        Logger.error(new Error(description), {
           context: "llm_fetch",
           method: init?.method || "GET",
           provider: this.providerName,
         });
 
         // Errors to ignore
-        if (e.message.includes("/api/tags")) {
+        if (rawMessage.includes("/api/tags")) {
           throw new PublicError(
             "Could not fetch local model tags. Check the model server.",
           );
-        } else if (e.message.includes("/api/show")) {
+        } else if (rawMessage.includes("/api/show")) {
           throw new PublicError("Could not load the local model metadata.");
         } else {
-          if (e.name !== "AbortError") {
+          if (e?.name !== "AbortError") {
             // Don't pollute console with abort errors. Check on name instead of instanceof, to avoid importing node-fetch here
-            console.debug(publicErrorMessage(e));
+            console.debug(description);
           }
           if (
-            e.code === "ECONNREFUSED" &&
-            e.message.includes("http://127.0.0.1:11434")
+            e?.code === "ECONNREFUSED" &&
+            rawMessage.includes("http://127.0.0.1:11434")
           ) {
             const message = (await isOllamaInstalled())
               ? "Unable to connect to local Ollama instance. Ollama may not be running."
@@ -505,8 +516,8 @@ export abstract class BaseLLM implements ILLM {
             throw new Error(message);
           }
           if (
-            e.code === "ECONNREFUSED" &&
-            e.message.includes("http://localhost:8000")
+            e?.code === "ECONNREFUSED" &&
+            rawMessage.includes("http://localhost:8000")
           ) {
             const isInstalled = await isLemonadeInstalled();
             let message: string;
@@ -523,9 +534,9 @@ export abstract class BaseLLM implements ILLM {
             throw new Error(message);
           }
         }
-        throw Object.assign(new PublicError(publicErrorMessage(e)), {
+        throw Object.assign(new PublicError(description), {
           name: e?.name === "AbortError" ? "AbortError" : "Error",
-          status: e?.status,
+          status,
         });
       }
     };
@@ -950,11 +961,12 @@ export abstract class BaseLLM implements ILLM {
     signal: AbortSignal,
     options: LLMFullCompletionOptions = {},
   ) {
-    let completion = "";
-    for await (const message of this.streamChat(messages, signal, options)) {
-      completion += renderChatMessage(message);
+    const text: string[] = [];
+    const response = this.streamChat(messages, signal, options);
+    for await (const part of assistantText(response)) {
+      text.push(part);
     }
-    return { role: "assistant" as const, content: completion };
+    return { role: "assistant" as const, content: text.join("") };
   }
 
   compileChatMessages(
@@ -1010,8 +1022,8 @@ export abstract class BaseLLM implements ILLM {
 
     if (chunk.role === "assistant") {
       completion.push(this._formatChatMessage(chunk));
-    } else if (chunk.role === "thinking" && typeof chunk.content === "string") {
-      thinking.push(chunk.content);
+    } else if (chunk.role === "thinking") {
+      thinking.push(renderChatMessage(chunk));
     }
 
     interaction?.logItem({
@@ -1051,13 +1063,16 @@ export abstract class BaseLLM implements ILLM {
       { ...body, stream: true },
       signal,
     );
+    const convert = createChatCompletionConverter();
     for await (const chunk of stream) {
+      signal.throwIfAborted();
       if (!this.lastRequestId && typeof (chunk as any).id === "string") {
         this.lastRequestId = (chunk as any).id;
       }
-      const chatChunk = fromChatCompletionChunk(chunk as any);
-      if (chatChunk) {
-        yield chatChunk;
+      checkCompletionReason(chunk.choices?.[0]?.finish_reason);
+      for (const message of convert(chunk)) {
+        signal.throwIfAborted();
+        yield message;
       }
       if ((chunk as any).citations && Array.isArray((chunk as any).citations)) {
         onCitations((chunk as any).citations);
@@ -1074,8 +1089,10 @@ export abstract class BaseLLM implements ILLM {
       signal,
     );
     this.lastRequestId = response.id ?? this.lastRequestId;
-    const messages = fromChatResponse(response as any);
+    checkCompletionReason(response.choices?.[0]?.finish_reason);
+    const messages = fromChatResponse(response);
     for (const msg of messages) {
+      signal.throwIfAborted();
       yield msg;
     }
   }

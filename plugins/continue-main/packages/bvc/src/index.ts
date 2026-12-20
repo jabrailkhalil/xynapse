@@ -1,4 +1,6 @@
 export * from "./types.js";
+export * from "./pairwise.js";
+export * from "./patchAgreement.js";
 export {
   BVC_DECISION_AXES,
   computeDisagreement,
@@ -11,5 +13,11 @@ export {
   evaluateBvcCritique,
   didBvcCritiqueImprove,
 } from "./policy.js";
+export type {
+  BvcPreflightSignals,
+  BvcPreflightResult,
+  BvcCritiqueInput,
+  BvcCritiqueDecision,
+} from "./policy.js";
 export { runBvc } from "./runner.js";
-export { isValidPlanContent } from "./prompts.js";
+export { isValidPlanContent, normalizeBvcPlanHeadings } from "./prompts.js";

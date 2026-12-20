@@ -2,6 +2,218 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { ILLM } from "../../index.js";
 import OpenAI from "./OpenAI.js";
 
+describe("native OpenAI chat conversions", () => {
+  const options = { model: "gpt-4", stream: false };
+  const signal = new AbortController().signal;
+  const usage = { prompt_tokens: 3, completion_tokens: 5, total_tokens: 8 };
+
+  test("native and adapter paths share model options for the same chat request", () => {
+    const model = new OpenAI({ apiKey: "test-api-key", model: "o1" });
+    const settings = { model: "o1", stop: ["1", "2", "3", "4", "5"] };
+    const native = model["_convertArgs"]({ ...settings, maxTokens: 7 }, [
+      { role: "system", content: "Instruction" },
+    ]);
+    const adapter = model["modifyChatBody"]({
+      ...settings,
+      max_tokens: 7,
+      messages: [{ role: "system", content: "Instruction" }],
+    });
+    for (const body of [native, adapter]) {
+      expect(body).toMatchObject({
+        stream: false,
+        max_completion_tokens: 7,
+        stop: ["1", "2", "3", "4"],
+        messages: [{ role: "developer", content: "Instruction" }],
+      });
+      expect(body.max_tokens).toBeUndefined();
+    }
+  });
+
+  function modelWithResponse(body: unknown) {
+    const model = new OpenAI({ apiKey: "test-api-key", model: options.model });
+    model.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(typeof body === "string" ? body : JSON.stringify(body)),
+      );
+    return model;
+  }
+
+  test("preserves reasoning, text, length and usage in a nonstream chat response", async () => {
+    const model = modelWithResponse({
+      choices: [
+        {
+          message: {
+            role: "assistant",
+            reasoning_content: "analysis",
+            content: "partial",
+          },
+          finish_reason: "length",
+        },
+      ],
+      usage,
+    });
+    const output = [];
+    for await (const item of model["_streamChat"]([], signal, options))
+      output.push(item);
+    expect(output).toMatchObject([
+      { role: "thinking", content: "analysis" },
+      {
+        role: "assistant",
+        content: "partial",
+        metadata: { finishReason: "length" },
+        usage: { promptTokens: 3, completionTokens: 5 },
+      },
+    ]);
+  });
+
+  test("retains a refusal and a structured tool call", async () => {
+    const refusal = modelWithResponse({
+      choices: [
+        {
+          message: { role: "assistant", refusal: "declined" },
+          finish_reason: "stop",
+        },
+      ],
+    });
+    expect(
+      (await refusal["_streamChat"]([], signal, options).next()).value,
+    ).toMatchObject({
+      content: "declined",
+      metadata: { finishReason: "refusal" },
+    });
+    const call = {
+      id: "call-1",
+      type: "function",
+      function: { name: "read", arguments: "{}" },
+    };
+    const tool = modelWithResponse({
+      choices: [
+        {
+          message: { role: "assistant", tool_calls: [call] },
+          finish_reason: "tool_calls",
+        },
+      ],
+    });
+    expect(
+      (await tool["_streamChat"]([], signal, options).next()).value,
+    ).toMatchObject({
+      content: "",
+      metadata: { finishReason: "tool_calls" },
+      toolCalls: [call],
+    });
+  });
+
+  test("a missing finish reason remains unconfirmed", async () => {
+    const model = modelWithResponse({
+      choices: [{ message: { role: "assistant", content: "draft" } }],
+    });
+    const message = (await model["_streamChat"]([], signal, options).next())
+      .value;
+    expect(message?.metadata?.finishReason).toBeUndefined();
+  });
+
+  test("plain nonstream output excludes reasoning", async () => {
+    const model = modelWithResponse({
+      choices: [
+        {
+          message: { reasoning: "analysis", content: "answer" },
+          finish_reason: "stop",
+        },
+      ],
+    });
+    expect(await model["_complete"]("Question", signal, options)).toBe(
+      "answer",
+    );
+  });
+
+  test("a pre-cancelled call never starts its transport", async () => {
+    const model = modelWithResponse({});
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      model["_streamChat"]([], controller.signal, options).next(),
+    ).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(model.fetch).not.toHaveBeenCalled();
+  });
+
+  test("rejects malformed, failed and cancelled nonstream Responses", async () => {
+    for (const body of [
+      "{malformed",
+      {},
+      { status: "failed" },
+      { status: "cancelled" },
+    ]) {
+      const model = modelWithResponse(body);
+      await expect(
+        model["_responses"]([], signal, { model: "o1" }),
+      ).rejects.toThrow();
+    }
+  });
+
+  test("SSE error finish reasons fail and never become a valid string", async () => {
+    const model = modelWithResponse(
+      'data: {"choices":[{"delta":{"content":"draft"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"error"}]}\n\n',
+    );
+    await expect(
+      model["_complete"]("Question", signal, { ...options, stream: true }),
+    ).rejects.toThrow("failed completion");
+  });
+});
+
+describe("OpenAI adapter chat", () => {
+  test.each([true, false])(
+    "preserves mixed reasoning, text and tools with stream=%s",
+    async (stream) => {
+      const model = new OpenAI({ apiKey: "test-api-key", model: "gpt-4" });
+      const calls = [
+        {
+          id: "call",
+          type: "function",
+          function: { name: "read", arguments: "{}" },
+        },
+      ];
+      const message = {
+        role: "assistant",
+        content: "Checking.",
+        reasoning_content: "analysis",
+        tool_calls: calls,
+      };
+      const usage = { prompt_tokens: 7, completion_tokens: 9 };
+      const finish_reason = "tool_calls";
+      (model as any).openaiAdapter = {
+        async *chatCompletionStream() {
+          yield { choices: [{ delta: message, finish_reason }], usage };
+        },
+        async chatCompletionNonStream() {
+          return { choices: [{ message, finish_reason }], usage };
+        },
+      };
+      vi.spyOn(model as any, "_logEnd").mockReturnValue("success");
+      const prompt = [{ role: "user" as const, content: "Question" }];
+      const signal = new AbortController().signal;
+      const output = [];
+      for await (const item of model.streamChat(prompt, signal, { stream }))
+        output.push(item);
+      expect(output).toMatchObject([
+        { role: "thinking", content: "analysis" },
+        {
+          role: "assistant",
+          content: "Checking.",
+          toolCalls: calls,
+          metadata: { finishReason: "tool_calls" },
+          usage: { promptTokens: 7, completionTokens: 9 },
+        },
+      ]);
+      expect((await model.chat(prompt, signal, { stream })).content).toBe(
+        "Checking.",
+      );
+    },
+  );
+});
+
 describe("OpenAI Responses terminal events", () => {
   function modelWithEvents(events: object[]) {
     const model = new OpenAI({ apiKey: "test-api-key", model: "gpt-5" });

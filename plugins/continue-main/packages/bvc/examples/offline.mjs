@@ -1,4 +1,4 @@
-import { runBvc } from "../dist/index.js";
+import { runBvc } from "@xynapse/bvc";
 
 const decisions = JSON.stringify({
   bvc_decisions: {
@@ -36,6 +36,7 @@ const adapter = {
     yield { text };
     yield {
       finishReason: "stop",
+      // Synthetic counts for this fixture. Real adapters report provider usage.
       usage: { inputTokens: 100, outputTokens: text.length },
     };
   },

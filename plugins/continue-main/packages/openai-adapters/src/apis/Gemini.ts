@@ -29,6 +29,7 @@ import {
   convertOpenAIToolToGeminiFunction,
   GeminiChatContent,
   GeminiChatContentPart,
+  GeminiChatResponse,
   GeminiToolFunctionDeclaration,
 } from "../util/gemini-types.js";
 import { safeParseArgs } from "../util/parseArgs.js";
@@ -39,10 +40,68 @@ import {
   RerankCreateParams,
 } from "./base.js";
 
-type UsageInfo = Pick<
-  CompletionUsage,
-  "total_tokens" | "completion_tokens" | "prompt_tokens"
->;
+type GeminiDelta = ChatCompletionChunk.Choice.Delta & {
+  reasoning_content?: string;
+};
+
+type GeminiPart = GeminiChatContentPart & {
+  thought?: boolean;
+  thoughtSignature?: string;
+};
+
+function geminiFinishReason(
+  reason: string | undefined,
+  usedTools: boolean,
+): ChatCompletionChunk.Choice["finish_reason"] {
+  switch (reason) {
+    case "STOP":
+      return usedTools ? "tool_calls" : "stop";
+    case "MAX_TOKENS":
+      return "length";
+    case "SAFETY":
+    case "RECITATION":
+    case "LANGUAGE":
+    case "BLOCKLIST":
+    case "PROHIBITED_CONTENT":
+    case "SPII":
+    case "IMAGE_SAFETY":
+    case "IMAGE_PROHIBITED_CONTENT":
+    case "IMAGE_RECITATION":
+    case "ESCALATION":
+    case "PUP_LIMITED_DISABLED":
+      return "content_filter";
+    default:
+      return null;
+  }
+}
+
+// streamGenerateContent sends a JSON array. A network chunk can end inside
+// a string or nested array, or contain several complete response objects.
+async function* geminiFrames(response: Response) {
+  let frame = "";
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  for await (const chunk of streamResponse(response)) {
+    for (const char of chunk) {
+      if (!depth && /[\s\[\],]/.test(char)) continue;
+      frame += char;
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') quoted = false;
+      } else if (char === '"') {
+        quoted = true;
+      } else if (char === "{") {
+        depth++;
+      } else if (char === "}" && --depth === 0) {
+        yield JSON.parse(frame) as GeminiChatResponse;
+        frame = "";
+      }
+    }
+  }
+  if (frame) throw new Error("Incomplete Gemini response");
+}
 
 interface GeminiToolCall
   extends OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall {
@@ -283,7 +342,10 @@ export class GeminiApi implements BaseLlmApi {
     signal: AbortSignal,
   ): Promise<ChatCompletion> {
     let completion = "";
-    let usage: UsageInfo | undefined = undefined;
+    let reasoning = "";
+    const toolCalls: GeminiToolCall[] = [];
+    let finishReason: ChatCompletionChunk.Choice["finish_reason"] = null;
+    let usage: CompletionUsage | undefined;
     for await (const chunk of this.chatCompletionStream(
       {
         ...body,
@@ -291,8 +353,26 @@ export class GeminiApi implements BaseLlmApi {
       },
       signal,
     )) {
-      if (chunk.choices.length > 0) {
-        completion += chunk.choices[0].delta.content || "";
+      const choice = chunk.choices[0];
+      if (choice) {
+        const delta: GeminiDelta = choice.delta;
+        completion += delta.content ?? "";
+        reasoning += delta.reasoning_content ?? "";
+        for (const call of delta.tool_calls ?? []) {
+          // Gemini sends complete function calls, including any thought signature.
+          if (call.id && call.function?.name) {
+            toolCalls.push({
+              ...call,
+              id: call.id,
+              type: "function",
+              function: {
+                name: call.function.name,
+                arguments: call.function.arguments ?? "{}",
+              },
+            });
+          }
+        }
+        finishReason = choice.finish_reason ?? finishReason;
       }
       if (chunk.usage) {
         usage = chunk.usage;
@@ -307,10 +387,14 @@ export class GeminiApi implements BaseLlmApi {
         {
           index: 0,
           logprobs: null,
-          finish_reason: "stop",
+          // The SDK excludes null for non-streamed completions. Preserve a
+          // missing Gemini status so consumers can still read partial text.
+          finish_reason: finishReason as ChatCompletion.Choice["finish_reason"],
           message: {
             role: "assistant",
             content: completion,
+            ...(reasoning && { reasoning_content: reasoning }),
+            ...(toolCalls.length && { tool_calls: toolCalls }),
             refusal: null,
           },
         },
@@ -319,114 +403,104 @@ export class GeminiApi implements BaseLlmApi {
     };
   }
 
-  async *handleStreamResponse(response: any, model: string) {
-    let buffer = "";
-    let usage: UsageInfo | undefined = undefined;
-    for await (const chunk of streamResponse(response as any)) {
-      buffer += chunk;
-      if (buffer.startsWith("[")) {
-        buffer = buffer.slice(1);
-      }
-      if (buffer.endsWith("]")) {
-        buffer = buffer.slice(0, -1);
-      }
-      if (buffer.startsWith(",")) {
-        buffer = buffer.slice(1);
+  async *handleStreamResponse(response: Response, model: string) {
+    let usage: CompletionUsage | undefined;
+    let toolIndex = 0;
+    for await (const data of geminiFrames(response)) {
+      if ("error" in data) {
+        throw new Error(data.error.message);
       }
 
-      const parts = buffer.split("\n,");
-
-      let foundIncomplete = false;
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i];
-        let data;
-        try {
-          data = JSON.parse(part);
-        } catch (e) {
-          foundIncomplete = true;
-          continue; // yo!
-        }
-        if (data.error) {
-          throw new Error(data.error.message);
-        }
-
-        // Check for usage metadata
-        if (data.usageMetadata) {
+      if (data.usageMetadata) {
+        const counts: typeof data.usageMetadata & {
+          thoughtsTokenCount?: number;
+          toolUsePromptTokenCount?: number;
+        } = data.usageMetadata;
+        const prompt =
+          counts.promptTokenCount + (counts.toolUsePromptTokenCount ?? 0);
+        const completion =
+          counts.candidatesTokenCount + (counts.thoughtsTokenCount ?? 0);
+        if (Number.isFinite(prompt) && Number.isFinite(completion)) {
           usage = {
-            prompt_tokens: data.usageMetadata.promptTokenCount || 0,
-            completion_tokens: data.usageMetadata.candidatesTokenCount || 0,
-            total_tokens: data.usageMetadata.totalTokenCount || 0,
+            prompt_tokens: prompt,
+            completion_tokens: completion,
+            total_tokens: counts.totalTokenCount ?? prompt + completion,
+            ...(counts.thoughtsTokenCount !== undefined && {
+              completion_tokens_details: {
+                reasoning_tokens: counts.thoughtsTokenCount,
+              },
+            }),
           };
         }
+      }
 
-        // In case of max tokens reached, gemini will sometimes return content with no parts, even though that doesn't match the API spec
-        const contentParts = data?.candidates?.[0]?.content?.parts;
-        if (contentParts) {
-          for (const part of contentParts) {
-            if ("text" in part) {
-              const thoughtSignature = part?.thoughtSignature;
-              if (thoughtSignature) {
-                yield chatChunkFromDelta({
-                  model,
-                  delta: {
-                    role: "assistant",
-                    extra_content: {
-                      google: {
-                        thought_signature: thoughtSignature,
-                      },
-                    },
-                  } as GeminiToolDelta,
-                });
-              }
-
-              yield chatChunk({
-                content: part.text,
-                model,
-              });
-            } else if ("functionCall" in part) {
-              const thoughtSignature = part?.thoughtSignature;
-              yield chatChunkFromDelta({
-                model,
-                delta: {
-                  tool_calls: [
-                    {
-                      index: 0,
-                      id: part.functionCall.id ?? uuidv4(),
-                      type: "function",
-                      function: {
-                        name: part.functionCall.name,
-                        arguments: JSON.stringify(part.functionCall.args),
-                      },
-                      ...(thoughtSignature && {
-                        extra_content: {
-                          google: {
-                            thought_signature: thoughtSignature,
-                          },
-                        },
-                      }),
-                    },
-                  ],
+      const candidate = data.candidates?.[0];
+      const parts: GeminiPart[] = candidate?.content?.parts ?? [];
+      for (const part of parts) {
+        const thoughtSignature = part.thoughtSignature;
+        if ("text" in part) {
+          if (thoughtSignature) {
+            yield chatChunkFromDelta({
+              model,
+              delta: {
+                role: "assistant",
+                extra_content: {
+                  google: { thought_signature: thoughtSignature },
                 },
-              });
-            }
+              } as GeminiToolDelta,
+            });
           }
-        } else {
-          console.warn("Unexpected response format:", data);
+          if (part.thought) {
+            const delta: GeminiDelta = {
+              role: "assistant",
+              reasoning_content: part.text,
+            };
+            yield chatChunkFromDelta({ model, delta });
+          } else {
+            yield chatChunk({ model, content: part.text });
+          }
+        } else if ("functionCall" in part) {
+          yield chatChunkFromDelta({
+            model,
+            delta: {
+              tool_calls: [
+                {
+                  index: toolIndex++,
+                  id: part.functionCall.id ?? uuidv4(),
+                  type: "function",
+                  function: {
+                    name: part.functionCall.name,
+                    arguments: JSON.stringify(part.functionCall.args),
+                  },
+                  ...(thoughtSignature && {
+                    extra_content: {
+                      google: { thought_signature: thoughtSignature },
+                    },
+                  }),
+                },
+              ],
+            },
+          });
         }
       }
-      if (foundIncomplete) {
-        buffer = parts[parts.length - 1];
-      } else {
-        buffer = "";
+
+      // A terminal frame can contain no parts, particularly at the token limit.
+      const blocked = data.promptFeedback?.blockReason;
+      const finishReason =
+        blocked && blocked !== "BLOCK_REASON_UNSPECIFIED"
+          ? "content_filter"
+          : geminiFinishReason(candidate?.finishReason, toolIndex > 0);
+      if (finishReason) {
+        yield chatChunkFromDelta({
+          model,
+          delta: {},
+          finish_reason: finishReason,
+        });
       }
     }
 
-    // Emit usage at the end if we have it
     if (usage) {
-      yield usageChatChunk({
-        model,
-        usage,
-      });
+      yield usageChatChunk({ model, usage });
     }
   }
 

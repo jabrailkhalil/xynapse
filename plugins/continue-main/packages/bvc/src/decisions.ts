@@ -234,6 +234,22 @@ function deterministicJsonRepairs(candidate: string): string[] {
   return repaired;
 }
 
+// JSON.parse keeps the last of duplicate names. A well-formed BVC payload
+// has disjoint wrapper and field names, and string-only values. Scan its
+// JSON string tokens, including escaped property names, after syntax checks.
+function ambiguousFields(source: string): boolean {
+  const keys = new Set<string>();
+  for (const token of source.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+    let at = token.index! + token[0].length;
+    while (at < source.length && /\s/.test(source[at])) at++;
+    if (source[at] !== ":") continue;
+    const key: string = JSON.parse(token[0]);
+    if (keys.has(key)) return true;
+    keys.add(key);
+  }
+  return false;
+}
+
 function parseBVCDecisionsFromJson(
   content: string,
 ): Map<BVCDecisionAxisId, BVCDecisionValue> | undefined {
@@ -259,6 +275,7 @@ function parseBVCDecisionsFromJson(
     }
 
     const wrapped = hasOwn(parsed, "bvc_decisions");
+    if (ambiguousFields(candidate)) continue;
     if (wrapped && Object.keys(parsed).length !== 1) {
       continue;
     }

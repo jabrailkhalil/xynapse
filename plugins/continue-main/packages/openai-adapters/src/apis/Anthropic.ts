@@ -32,7 +32,6 @@ import {
   customFetch,
   usageChatChunk,
 } from "../util.js";
-import { EMPTY_CHAT_COMPLETION } from "../util/emptyChatCompletion.js";
 import { safeParseArgs } from "../util/parseArgs.js";
 import { extractBase64FromDataUrl } from "../util/url.js";
 import {
@@ -51,6 +50,51 @@ import {
   FimCreateParamsStreaming,
   RerankCreateParams,
 } from "./base.js";
+
+// https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons
+function anthropicFinishReason(
+  reason: unknown,
+): ChatCompletionChunk.Choice["finish_reason"] {
+  switch (reason) {
+    case "end_turn":
+    case "stop_sequence":
+      return "stop";
+    case "max_tokens":
+    case "model_context_window_exceeded":
+      return "length";
+    case "tool_use":
+      return "tool_calls";
+    case "refusal":
+      return "content_filter";
+    default:
+      // A paused turn needs continuation. Unknown reasons also lack an OpenAI equivalent.
+      return null;
+  }
+}
+
+type ActiveTool = {
+  id: string;
+  name: string;
+  index: number;
+  input: unknown;
+  receivedArguments: boolean;
+};
+
+function toolFragment(model: string, call: ActiveTool, args: string) {
+  return chatChunkFromDelta({
+    model,
+    delta: {
+      tool_calls: [
+        {
+          id: call.id,
+          type: "function",
+          index: call.index,
+          function: { name: call.name, arguments: args },
+        },
+      ],
+    },
+  });
+}
 
 export class AnthropicApi implements BaseLlmApi {
   apiBase: string = "https://api.anthropic.com/v1/";
@@ -314,12 +358,42 @@ export class AnthropicApi implements BaseLlmApi {
     );
 
     if (response.status === 499) {
-      return EMPTY_CHAT_COMPLETION;
+      throw new DOMException("Anthropic request cancelled", "AbortError");
     }
+    if (!response.ok)
+      throw Object.assign(
+        new Error(`Anthropic request failed (HTTP ${response.status})`),
+        { status: response.status },
+      );
 
     const completion = await response.json();
+    signal.throwIfAborted();
+    const finishReason = anthropicFinishReason(completion.stop_reason);
+    if (!finishReason) {
+      // Non-streaming OpenAI choices require a confirmed, non-null reason.
+      throw new Error("Anthropic did not report a supported stop reason");
+    }
 
     const usage: Record<string, number> | undefined = completion.usage;
+    const tools: OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall[] =
+      [];
+    const texts: string[] = [];
+    for (const block of completion.content ?? []) {
+      if (block.type === "text" && typeof block.text === "string")
+        texts.push(block.text);
+      if (block.type === "tool_use") {
+        if (!block.id || !block.name || tools.some((t) => t.id === block.id))
+          throw new Error("Missing or repeated Anthropic tool identity");
+        tools.push({
+          id: block.id,
+          type: "function",
+          function: {
+            name: block.name,
+            arguments: JSON.stringify(block.input ?? {}),
+          },
+        });
+      }
+    }
     return {
       id: completion.id,
       object: "chat.completion",
@@ -338,10 +412,13 @@ export class AnthropicApi implements BaseLlmApi {
       choices: [
         {
           logprobs: null,
-          finish_reason: "stop",
+          finish_reason: finishReason,
           message: {
             role: "assistant",
-            content: completion.content[0].text,
+            content: texts.length ? texts.join("") : null,
+            ...(tools.length && finishReason === "tool_calls"
+              ? { tool_calls: tools }
+              : {}),
             refusal: null,
           },
           index: 0,
@@ -351,9 +428,17 @@ export class AnthropicApi implements BaseLlmApi {
   }
 
   // This is split off so e.g. VertexAI can use it
-  async *handleStreamResponse(response: any, model: string) {
-    let lastToolUseId: string | undefined;
-    let lastToolUseName: string | undefined;
+  async *handleStreamResponse(
+    response: any,
+    model: string,
+    signal?: AbortSignal,
+  ) {
+    // Anthropic numbers all blocks (including text). The OpenAI-shaped
+    // contract numbers only tool calls, preserving the same slot on deltas.
+    const tools = new Map<number, ActiveTool>();
+    const usedIds = new Set<string>();
+    let stopReason: string | null = null;
+    let messageStopped = false;
 
     const usage: CompletionUsage = {
       completion_tokens: 0,
@@ -361,14 +446,40 @@ export class AnthropicApi implements BaseLlmApi {
       total_tokens: 0,
     };
     for await (const event of streamSse(response)) {
-      // https://docs.anthropic.com/en/api/messages-streaming#event-types
+      if (signal?.aborted) break;
+      // https://platform.claude.com/docs/en/build-with-claude/streaming
       const rawEvent = event as RawMessageStreamEvent;
+      // Ignore keepalives and unknown event types, even after message_stop.
+      if (
+        messageStopped &&
+        (rawEvent.type?.startsWith("message_") ||
+          rawEvent.type?.startsWith("content_block_"))
+      ) {
+        throw new Error("Unexpected Anthropic event after message_stop");
+      }
       switch (rawEvent.type) {
         case "content_block_start":
           const blockStartEvent = rawEvent as RawContentBlockStartEvent;
           if (blockStartEvent.content_block.type === "tool_use") {
-            lastToolUseId = blockStartEvent.content_block.id;
-            lastToolUseName = blockStartEvent.content_block.name;
+            const { id, name, input } = blockStartEvent.content_block;
+            const block = blockStartEvent.index ?? 0;
+            if (
+              !id ||
+              !name ||
+              tools.has(block) ||
+              usedIds.has(id) ||
+              !Number.isSafeInteger(block) ||
+              block < 0
+            )
+              throw new Error("Missing or repeated Anthropic tool identity");
+            tools.set(block, {
+              id,
+              name,
+              input,
+              index: usedIds.size,
+              receivedArguments: false,
+            });
+            usedIds.add(id);
           }
           break;
         case "message_start":
@@ -385,7 +496,21 @@ export class AnthropicApi implements BaseLlmApi {
           break;
         case "message_delta":
           const deltaEvent = rawEvent as RawMessageDeltaEvent;
-          usage.completion_tokens = deltaEvent.usage?.output_tokens ?? 0;
+          usage.completion_tokens =
+            deltaEvent.usage?.output_tokens ?? usage.completion_tokens;
+          if (deltaEvent.delta?.stop_reason != null) {
+            if (
+              stopReason !== null &&
+              stopReason !== deltaEvent.delta.stop_reason
+            ) {
+              throw new Error("Conflicting Anthropic stop reasons");
+            }
+            stopReason = deltaEvent.delta.stop_reason;
+          }
+          break;
+        case "message_stop":
+          if (tools.size) throw new Error("Unclosed Anthropic tool block");
+          messageStopped = true;
           break;
         case "content_block_delta":
           // https://docs.anthropic.com/en/api/messages-streaming#delta-types
@@ -398,37 +523,38 @@ export class AnthropicApi implements BaseLlmApi {
               });
               break;
             case "input_json_delta":
-              if (!lastToolUseId || !lastToolUseName) {
-                throw new Error("No tool use found");
+              const call = tools.get(blockDeltaEvent.index ?? 0);
+              if (!call) throw new Error("No matching Anthropic tool block");
+              const args = blockDeltaEvent.delta.partial_json;
+              if (args) {
+                call.receivedArguments = true;
+                yield toolFragment(model, call, args);
               }
-              yield chatChunkFromDelta({
-                model,
-                delta: {
-                  tool_calls: [
-                    {
-                      id: lastToolUseId,
-                      type: "function",
-                      index: 0,
-                      function: {
-                        name: lastToolUseName,
-                        arguments: blockDeltaEvent.delta.partial_json,
-                      },
-                    },
-                  ],
-                },
-              });
               break;
           }
           break;
-        case "content_block_stop":
-          lastToolUseId = undefined;
-          lastToolUseName = undefined;
+        case "content_block_stop": {
+          const block = rawEvent.index ?? 0;
+          const call = tools.get(block);
+          tools.delete(block);
+          if (call && !call.receivedArguments)
+            yield toolFragment(model, call, JSON.stringify(call.input ?? {}));
           break;
+        }
         default:
           break;
       }
     }
 
+    // EOF and usage alone do not confirm a complete message.
+    const finishReason = anthropicFinishReason(stopReason);
+    if (messageStopped && finishReason && !signal?.aborted) {
+      yield chatChunkFromDelta({
+        model,
+        delta: {},
+        finish_reason: finishReason,
+      });
+    }
     yield usageChatChunk({
       model,
       usage: {
@@ -451,7 +577,7 @@ export class AnthropicApi implements BaseLlmApi {
         signal,
       },
     );
-    yield* this.handleStreamResponse(response, body.model);
+    yield* this.handleStreamResponse(response, body.model, signal);
   }
 
   private getHeaders(): Record<string, string> {

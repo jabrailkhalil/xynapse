@@ -4,9 +4,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use api::{
-    max_tokens_for_model, resolve_model_alias, ApiError, ContentBlockDelta, InputContentBlock,
-    InputMessage, MessageRequest, MessageResponse, OutputContentBlock, ProviderClient,
-    StreamEvent as ApiStreamEvent, ToolChoice, ToolDefinition, ToolResultContentBlock,
+    max_tokens_for_model, resolve_model_alias, ApiError, InputContentBlock, InputMessage,
+    MessageRequest, MessageResponse, PendingBlocks, ProviderClient, ToolChoice, ToolDefinition,
+    ToolResultContentBlock,
 };
 use plugins::PluginTool;
 use reqwest::blocking::Client;
@@ -3244,40 +3244,48 @@ struct SkillLookupRoot {
 }
 
 fn skill_lookup_roots() -> Vec<SkillLookupRoot> {
-    let mut roots = Vec::new();
-
-    if let Ok(cwd) = std::env::current_dir() {
-        push_project_skill_lookup_roots(&mut roots, &cwd);
+    fn configured(names: &[&str]) -> Option<std::path::PathBuf> {
+        names.iter().find_map(|name| {
+            std::env::var_os(name)
+                .filter(|value| !value.is_empty())
+                .map(std::path::PathBuf::from)
+        })
     }
 
-    if let Ok(xynapse_config_home) = std::env::var("XYNAPSE_CONFIG_HOME")
-        .or_else(|_| std::env::var("XYNAPSE_CONFIG_DIR"))
-        .or_else(|_| std::env::var("CLAW_CONFIG_HOME"))
-    {
-        let xynapse_config_home = std::path::PathBuf::from(xynapse_config_home);
-        push_prefixed_skill_lookup_roots(&mut roots, &xynapse_config_home);
+    let mut roots = collect_skill_roots(
+        std::env::current_dir().ok().as_deref(),
+        configured(&["XYNAPSE_CONFIG_HOME", "XYNAPSE_CONFIG_DIR", "CLAW_CONFIG_HOME"]).as_deref(),
+        configured(&["CODEX_HOME"]).as_deref(),
+        configured(&["HOME", "USERPROFILE"]).as_deref(),
+    );
+    roots.retain(|root| root.path.is_dir());
+    roots
+}
+
+fn collect_skill_roots(
+    cwd: Option<&std::path::Path>,
+    xynapse_home: Option<&std::path::Path>,
+    codex_home: Option<&std::path::Path>,
+    home: Option<&std::path::Path>,
+) -> Vec<SkillLookupRoot> {
+    let mut roots = Vec::new();
+    if let Some(cwd) = cwd {
+        push_project_skill_lookup_roots(&mut roots, cwd);
+    }
+    if let Some(xynapse_config_home) = xynapse_home {
+        push_prefixed_skill_lookup_roots(&mut roots, xynapse_config_home);
         push_skill_lookup_root(
             &mut roots,
             xynapse_config_home.join("skills").join("omc-learned"),
             SkillLookupOrigin::SkillsDir,
         );
     }
-    if let Ok(codex_home) = std::env::var("CODEX_HOME") {
-        push_prefixed_skill_lookup_roots(&mut roots, std::path::Path::new(&codex_home));
+    if let Some(codex_home) = codex_home {
+        push_prefixed_skill_lookup_roots(&mut roots, codex_home);
     }
-    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        push_home_skill_lookup_roots(&mut roots, std::path::Path::new(&home));
+    if let Some(home) = home {
+        push_home_skill_lookup_roots(&mut roots, home);
     }
-    push_skill_lookup_root(
-        &mut roots,
-        std::path::PathBuf::from("/home/bellman/.claw/skills"),
-        SkillLookupOrigin::SkillsDir,
-    );
-    push_skill_lookup_root(
-        &mut roots,
-        std::path::PathBuf::from("/home/bellman/.codex/skills"),
-        SkillLookupOrigin::SkillsDir,
-    );
 
     roots
 }
@@ -3328,7 +3336,7 @@ fn push_skill_lookup_root(
     path: std::path::PathBuf,
     origin: SkillLookupOrigin,
 ) {
-    if path.is_dir() && !roots.iter().any(|existing| existing.path == path) {
+    if !roots.iter().any(|existing| existing.path == path) {
         roots.push(SkillLookupRoot { path, origin });
     }
 }
@@ -3581,6 +3589,14 @@ fn run_agent_job(job: &AgentJob) -> Result<(), String> {
         .run_turn(job.prompt.clone(), None)
         .map_err(|error| error.to_string())?;
     let final_text = final_assistant_text(&summary);
+    if let Some(reason) = summary.incomplete_reason {
+        return persist_agent_terminal_state(
+            &job.manifest,
+            "failed",
+            Some(&final_text),
+            Some(format!("Incomplete model response ({reason})")),
+        );
+    }
     persist_agent_terminal_state(&job.manifest, "completed", Some(final_text.as_str()), None)
 }
 
@@ -4605,115 +4621,37 @@ impl ApiClient for ProviderRuntimeClient {
     }
 }
 
-#[allow(clippy::too_many_lines)]
 async fn stream_with_provider(
     client: &ProviderClient,
     message_request: &MessageRequest,
 ) -> Result<Vec<AssistantEvent>, ApiError> {
     let mut stream = client.stream_message(message_request).await?;
-    let mut events = Vec::new();
-    let mut pending_tools: BTreeMap<u32, (String, String, String)> = BTreeMap::new();
-    let mut pending_thinking: BTreeMap<u32, (String, Option<String>)> = BTreeMap::new();
-    let mut saw_stop = false;
-
+    let mut pending = PendingBlocks::default();
     while let Some(event) = stream.next_event().await? {
-        match event {
-            ApiStreamEvent::MessageStart(start) => {
-                for block in start.message.content {
-                    push_output_block(block, 0, &mut events, &mut pending_tools, true);
-                }
-            }
-            ApiStreamEvent::ContentBlockStart(start) => {
-                if let OutputContentBlock::Thinking {
-                    thinking,
-                    signature,
-                } = &start.content_block
-                {
-                    pending_thinking.insert(start.index, (thinking.clone(), signature.clone()));
-                }
-                push_output_block(
-                    start.content_block,
-                    start.index,
-                    &mut events,
-                    &mut pending_tools,
-                    true,
-                );
-            }
-            ApiStreamEvent::ContentBlockDelta(delta) => match delta.delta {
-                ContentBlockDelta::TextDelta { text } => {
-                    if !text.is_empty() {
-                        events.push(AssistantEvent::TextDelta(text));
-                    }
-                }
-                ContentBlockDelta::InputJsonDelta { partial_json } => {
-                    if let Some((_, _, input)) = pending_tools.get_mut(&delta.index) {
-                        input.push_str(&partial_json);
-                    }
-                }
-                ContentBlockDelta::ThinkingDelta { thinking } => {
-                    pending_thinking
-                        .entry(delta.index)
-                        .or_default()
-                        .0
-                        .push_str(&thinking);
-                }
-                ContentBlockDelta::SignatureDelta { signature } => {
-                    pending_thinking
-                        .entry(delta.index)
-                        .or_default()
-                        .1
-                        .get_or_insert_with(String::new)
-                        .push_str(&signature);
-                }
-            },
-            ApiStreamEvent::ContentBlockStop(stop) => {
-                if let Some((thinking, signature)) = pending_thinking.remove(&stop.index) {
-                    events.push(AssistantEvent::Thinking {
-                        thinking,
-                        signature,
-                    });
-                }
-                if let Some((id, name, input)) = pending_tools.remove(&stop.index) {
-                    events.push(AssistantEvent::ToolUse { id, name, input });
-                }
-            }
-            ApiStreamEvent::MessageDelta(delta) => {
-                events.push(AssistantEvent::Usage(delta.usage.token_usage()));
-            }
-            ApiStreamEvent::MessageStop(_) => {
-                saw_stop = true;
-                events.push(AssistantEvent::MessageStop);
-            }
-        }
+        pending.push(&event)?;
     }
 
-    push_prompt_cache_record(client, &mut events);
-
-    if !saw_stop
-        && events.iter().any(|event| {
-            matches!(event, AssistantEvent::TextDelta(text) if !text.is_empty())
-                || matches!(event, AssistantEvent::ToolUse { .. })
-        })
-    {
-        events.push(AssistantEvent::MessageStop);
-    }
-
-    if events
-        .iter()
-        .any(|event| matches!(event, AssistantEvent::MessageStop))
-    {
-        return Ok(events);
-    }
-
-    let response = client
-        .send_message(&MessageRequest {
-            stream: false,
-            ..message_request.clone()
-        })
-        .await?;
-    let mut events = response_to_events(response);
+    let mut events = finish_provider_turn(pending, async {
+        client
+            .send_message(&MessageRequest {
+                stream: false,
+                ..message_request.clone()
+            })
+            .await
+    })
+    .await?;
     push_prompt_cache_record(client, &mut events);
     Ok(events)
+}
+
+async fn finish_provider_turn(
+    pending: PendingBlocks,
+    fallback: impl std::future::Future<Output = Result<MessageResponse, ApiError>>,
+) -> Result<Vec<AssistantEvent>, ApiError> {
+    match pending.finish()? {
+        Some(events) => Ok(events),
+        None => PendingBlocks::from_response(fallback.await?),
+    }
 }
 
 struct SubagentToolExecutor {
@@ -4802,62 +4740,6 @@ fn convert_messages(messages: &[ConversationMessage]) -> Vec<InputMessage> {
             })
         })
         .collect()
-}
-
-fn push_output_block(
-    block: OutputContentBlock,
-    block_index: u32,
-    events: &mut Vec<AssistantEvent>,
-    pending_tools: &mut BTreeMap<u32, (String, String, String)>,
-    streaming_tool_input: bool,
-) {
-    match block {
-        OutputContentBlock::Text { text } => {
-            if !text.is_empty() {
-                events.push(AssistantEvent::TextDelta(text));
-            }
-        }
-        OutputContentBlock::ToolUse { id, name, input } => {
-            let initial_input = if streaming_tool_input
-                && input.is_object()
-                && input.as_object().is_some_and(serde_json::Map::is_empty)
-            {
-                String::new()
-            } else {
-                input.to_string()
-            };
-            pending_tools.insert(block_index, (id, name, initial_input));
-        }
-        OutputContentBlock::Thinking {
-            thinking,
-            signature,
-        } => {
-            if !streaming_tool_input {
-                events.push(AssistantEvent::Thinking {
-                    thinking,
-                    signature,
-                });
-            }
-        }
-        OutputContentBlock::RedactedThinking { .. } => {}
-    }
-}
-
-fn response_to_events(response: MessageResponse) -> Vec<AssistantEvent> {
-    let mut events = Vec::new();
-    let mut pending_tools = BTreeMap::new();
-
-    for (index, block) in response.content.into_iter().enumerate() {
-        let index = u32::try_from(index).expect("response block index overflow");
-        push_output_block(block, index, &mut events, &mut pending_tools, false);
-        if let Some((id, name, input)) = pending_tools.remove(&index) {
-            events.push(AssistantEvent::ToolUse { id, name, input });
-        }
-    }
-
-    events.push(AssistantEvent::Usage(response.usage.token_usage()));
-    events.push(AssistantEvent::MessageStop);
-    events
 }
 
 fn push_prompt_cache_record(client: &ProviderClient, events: &mut Vec<AssistantEvent>) {
@@ -6193,7 +6075,7 @@ mod tests {
         agent_permission_policy, allowed_tools_for_subagent, classify_lane_failure,
         derive_agent_state, execute_agent_with_spawn, execute_tool, extract_recovery_outcome,
         final_assistant_text, global_cron_registry, maybe_commit_provenance, mvp_tool_specs,
-        permission_mode_from_plugin, persist_agent_terminal_state, push_output_block,
+        permission_mode_from_plugin, persist_agent_terminal_state,
         run_task_packet, AgentInput, AgentJob, GlobalToolRegistry, LaneEventName, LaneFailureClass,
         ProviderRuntimeClient, SubagentToolExecutor,
     };
@@ -7203,77 +7085,82 @@ mod tests {
             matches!(&converted[0].content[0], InputContentBlock::Thinking { thinking, signature }
             if thinking == "Synthetic subagent reasoning" && signature.as_deref() == Some("fixture-signature"))
         );
-        let mut events = Vec::new();
-        super::push_output_block(
-            OutputContentBlock::Thinking {
+        let events = api::PendingBlocks::from_response(api::MessageResponse {
+            content: vec![OutputContentBlock::Thinking {
                 thinking: "Synthetic subagent reasoning".into(),
                 signature: None,
-            },
-            0,
-            &mut events,
-            &mut BTreeMap::new(),
-            false,
-        );
+            }],
+            ..subagent_response("end_turn")
+        })
+        .unwrap();
         assert!(
             matches!(&events[0], AssistantEvent::Thinking { thinking, .. } if thinking == "Synthetic subagent reasoning")
         );
     }
 
-    #[test]
-    fn pending_tools_preserve_multiple_streaming_tool_calls_by_index() {
-        let mut events = Vec::new();
-        let mut pending_tools = BTreeMap::new();
-
-        push_output_block(
-            OutputContentBlock::ToolUse {
-                id: "tool-1".to_string(),
-                name: "read_file".to_string(),
+    fn subagent_response(reason: &str) -> api::MessageResponse {
+        api::MessageResponse {
+            id: "fixture".into(),
+            kind: "message".into(),
+            role: "assistant".into(),
+            model: "fixture".into(),
+            content: vec![OutputContentBlock::ToolUse {
+                id: "one".into(),
+                name: "read_file".into(),
                 input: json!({}),
-            },
-            1,
-            &mut events,
-            &mut pending_tools,
-            true,
-        );
-        push_output_block(
-            OutputContentBlock::ToolUse {
-                id: "tool-2".to_string(),
-                name: "grep_search".to_string(),
-                input: json!({}),
-            },
-            2,
-            &mut events,
-            &mut pending_tools,
-            true,
-        );
+            }],
+            stop_reason: Some(reason.into()),
+            stop_sequence: None,
+            usage: api::Usage::default(),
+            request_id: None,
+        }
+    }
 
-        pending_tools
-            .get_mut(&1)
-            .expect("first tool pending")
-            .2
-            .push_str("{\"path\":\"src/main.rs\"}");
-        pending_tools
-            .get_mut(&2)
-            .expect("second tool pending")
-            .2
-            .push_str("{\"pattern\":\"TODO\"}");
+    #[tokio::test]
+    async fn pending_tools_preserve_multiple_streaming_tool_calls_by_index() {
+        let mut pending = api::PendingBlocks::default();
+        for event in [
+            json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"one","name":"read_file","input":{}}}),
+            json!({"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"two","name":"grep_search","input":{}}}),
+            json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"src/main.rs\"}"}}),
+            json!({"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"pattern\":\"TODO\"}"}}),
+            json!({"type":"content_block_stop","index":2}),
+            json!({"type":"content_block_stop","index":1}),
+            json!({"type":"message_delta","delta":{"stop_reason":"tool_use"}}),
+            json!({"type":"message_stop"}),
+        ] {
+            pending
+                .push(&serde_json::from_value(event).unwrap())
+                .unwrap();
+        }
+        let events = super::finish_provider_turn(pending, async { panic!("unexpected retry") })
+            .await
+            .unwrap();
+        assert!(matches!(&events[0], AssistantEvent::ToolUse {id,name,input}
+            if id=="one" && name=="read_file" && input==r#"{"path":"src/main.rs"}"#));
+        assert!(matches!(&events[1], AssistantEvent::ToolUse {id,name,input}
+            if id=="two" && name=="grep_search" && input==r#"{"pattern":"TODO"}"#));
+    }
 
-        assert_eq!(
-            pending_tools.remove(&1),
-            Some((
-                "tool-1".to_string(),
-                "read_file".to_string(),
-                "{\"path\":\"src/main.rs\"}".to_string(),
-            ))
-        );
-        assert_eq!(
-            pending_tools.remove(&2),
-            Some((
-                "tool-2".to_string(),
-                "grep_search".to_string(),
-                "{\"pattern\":\"TODO\"}".to_string(),
-            ))
-        );
+    #[tokio::test]
+    async fn pending_tools_reject_interruption_before_retry_and_validate_fallback() {
+        let mut pending = api::PendingBlocks::default();
+        pending
+            .push(&api::StreamEvent::MessageStart(api::MessageStartEvent {
+                message: subagent_response("tool_use"),
+            }))
+            .unwrap();
+        let error = super::finish_provider_turn(pending, async { panic!("must not retry") })
+            .await
+            .unwrap_err();
+        assert!(!error.is_retryable());
+        for reason in ["length", "end_turn", "tool_use"] {
+            let result = super::finish_provider_turn(api::PendingBlocks::default(), async {
+                Ok(subagent_response(reason))
+            })
+            .await;
+            assert_eq!(result.is_ok(), reason == "tool_use");
+        }
     }
 
     #[test]
@@ -7401,10 +7288,8 @@ mod tests {
 
         let output: serde_json::Value = serde_json::from_str(&result).expect("valid json");
         assert_eq!(output["skill"], "help");
-        assert!(output["path"]
-            .as_str()
-            .expect("path")
-            .ends_with("/help/SKILL.md"));
+        assert!(Path::new(output["path"].as_str().expect("path"))
+            .ends_with("help/SKILL.md"));
         assert!(output["prompt"]
             .as_str()
             .expect("prompt")
@@ -7420,10 +7305,8 @@ mod tests {
         let dollar_output: serde_json::Value =
             serde_json::from_str(&dollar_result).expect("valid json");
         assert_eq!(dollar_output["skill"], "$help");
-        assert!(dollar_output["path"]
-            .as_str()
-            .expect("path")
-            .ends_with("/help/SKILL.md"));
+        assert!(Path::new(dollar_output["path"].as_str().expect("path"))
+            .ends_with("help/SKILL.md"));
 
         if let Some(home) = original_home {
             std::env::set_var("HOME", home);
@@ -7431,6 +7314,33 @@ mod tests {
             std::env::remove_var("HOME");
         }
         fs::remove_dir_all(home).expect("temp home should clean up");
+    }
+
+    #[test]
+    fn skill_search_never_invents_a_user_profile() {
+        assert!(super::collect_skill_roots(None, None, None, None).is_empty());
+        let home = Path::new("isolated-home");
+        let roots = super::collect_skill_roots(None, None, None, Some(home));
+        assert!(roots.iter().all(|root| root.path.starts_with(home)));
+        for dir in [".claw", ".codex", ".xynapse", ".agents"] {
+            assert!(roots.iter().any(|root| root.path == home.join(dir).join("skills")));
+        }
+    }
+
+    #[test]
+    fn skill_search_preserves_explicit_root_precedence() {
+        let roots = super::collect_skill_roots(
+            Some(Path::new("project")),
+            Some(Path::new("config")),
+            Some(Path::new("codex")),
+            Some(Path::new("profile")),
+        );
+        let index = |name: &str| {
+            roots.iter().position(|root| root.path == Path::new(name)).unwrap()
+        };
+        assert!(index("project/.claw/skills") < index("config/skills"));
+        assert!(index("config/skills") < index("codex/skills"));
+        assert!(index("codex/skills") < index("profile/.claw/skills"));
     }
 
     #[test]
@@ -7459,18 +7369,14 @@ mod tests {
             .expect("project-local skill should resolve");
         let skill_output: serde_json::Value =
             serde_json::from_str(&skill_result).expect("valid json");
-        assert!(skill_output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(skill_output["path"].as_str().expect("path"))
             .ends_with(".claw/skills/plan/SKILL.md"));
 
         let command_result = execute_tool("Skill", &json!({ "skill": "/handoff" }))
             .expect("legacy command should resolve");
         let command_output: serde_json::Value =
             serde_json::from_str(&command_result).expect("valid json");
-        assert!(command_output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(command_output["path"].as_str().expect("path"))
             .ends_with(".claw/commands/handoff.md"));
 
         std::env::set_current_dir(&original_dir).expect("restore cwd");
@@ -7506,9 +7412,7 @@ mod tests {
             .expect("project-local skill should resolve");
 
         let output: serde_json::Value = serde_json::from_str(&result).expect("valid json");
-        assert!(output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(output["path"].as_str().expect("path"))
             .ends_with(".xynapse/skills/trace/SKILL.md"));
         assert_eq!(output["description"], "Project-local trace helper");
 
@@ -7568,14 +7472,10 @@ mod tests {
         let omc_output: serde_json::Value = serde_json::from_str(&omc_result).expect("valid json");
         let agents_output: serde_json::Value =
             serde_json::from_str(&agents_result).expect("valid json");
-        assert!(omc_output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(omc_output["path"].as_str().expect("path"))
             .ends_with(".omc/skills/hud/SKILL.md"));
         assert_eq!(omc_output["description"], "Project-local OMC HUD helper");
-        assert!(agents_output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(agents_output["path"].as_str().expect("path"))
             .ends_with(".agents/skills/trace/SKILL.md"));
         assert_eq!(
             agents_output["description"],
@@ -7628,9 +7528,7 @@ mod tests {
             .expect("learned skill should resolve");
 
         let output: serde_json::Value = serde_json::from_str(&result).expect("valid json");
-        assert!(output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(output["path"].as_str().expect("path"))
             .ends_with("skills/omc-learned/learned/SKILL.md"));
         assert_eq!(output["description"], "Learned OMC skill");
 
@@ -7687,9 +7585,7 @@ mod tests {
             execute_tool("Skill", &json!({ "skill": "statusline" })).expect("direct skill");
         let direct_skill_output: serde_json::Value =
             serde_json::from_str(&direct_skill).expect("valid skill json");
-        assert!(direct_skill_output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(direct_skill_output["path"].as_str().expect("path"))
             .ends_with("skills/statusline/SKILL.md"));
         assert_eq!(direct_skill_output["description"], "Xynapse config skill");
 
@@ -7697,9 +7593,7 @@ mod tests {
             execute_tool("Skill", &json!({ "skill": "doctor-check" })).expect("direct command");
         let legacy_command_output: serde_json::Value =
             serde_json::from_str(&legacy_command).expect("valid command json");
-        assert!(legacy_command_output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(legacy_command_output["path"].as_str().expect("path"))
             .ends_with("commands/doctor-check.md"));
         assert_eq!(
             legacy_command_output["description"],
@@ -7754,9 +7648,7 @@ mod tests {
             .expect("legacy command markdown should resolve");
 
         let output: serde_json::Value = serde_json::from_str(&result).expect("valid json");
-        assert!(output["path"]
-            .as_str()
-            .expect("path")
+        assert!(Path::new(output["path"].as_str().expect("path"))
             .ends_with(".xynapse/commands/team.md"));
         assert_eq!(output["description"], "Legacy team workflow");
 

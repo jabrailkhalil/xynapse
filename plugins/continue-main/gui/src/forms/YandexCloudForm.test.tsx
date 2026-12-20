@@ -31,6 +31,7 @@ describe("Yandex Cloud connection", () => {
         }),
     );
     const done = setup(request);
+    expect(screen.getByText(/saves your API key as plain text/)).toBeVisible();
     expect(screen.getByLabelText("API key")).toHaveAttribute(
       "type",
       "password",
@@ -70,6 +71,99 @@ describe("Yandex Cloud connection", () => {
     expect(done).toHaveBeenCalledOnce();
   });
 
+  it("clears a pasted key when switching sources and sends only the environment flag and folder", async () => {
+    let complete!: (value: unknown) => void;
+    const request = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    );
+    setup(request);
+    const toggle = screen.getByRole("checkbox", {
+      name: "Use YANDEX_API_KEY from environment",
+    });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    expect(
+      screen.getByText(/Only the reference \$YANDEX_API_KEY/),
+    ).toBeVisible();
+    expect(screen.queryByText(/plain text/)).toBeNull();
+    const form = screen.getByRole("form");
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(request).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledWith("config/importYandexCloud", {
+      useEnvironmentApiKey: true,
+      folderId: "test-folder",
+    });
+    expect(toggle).toBeDisabled();
+    expect(screen.getByLabelText("Folder ID")).toBeDisabled();
+    complete({
+      status: "success",
+      content: {
+        ok: true,
+        added: 1,
+        updated: 0,
+        preserved: 1,
+        usesProxy: true,
+        models: [],
+      },
+    });
+    const result = await screen.findByRole("status");
+    expect(result).toHaveTextContent("custom connections were kept");
+    expect(result).toHaveTextContent("configured proxy");
+    expect(toggle).toBeEnabled();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("API key")).toHaveValue("");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Connect and import all models" }),
+    ).toBeDisabled();
+  });
+
+  it("shows host setup guidance, never sends a stale key, and supports a retry", async () => {
+    const missing =
+      "YANDEX_API_KEY is not set. Set it in the IDE host environment and restart the editor.";
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "success",
+        content: { ok: false, message: missing },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        content: { ok: false, message: "private runtime key" },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        content: { ok: true, added: 1, updated: 0, models: [] },
+      });
+    setup(request);
+    fireEvent.click(screen.getByRole("checkbox"));
+    const form = screen.getByRole("form");
+    const folder = screen.getByLabelText("Folder ID");
+    fireEvent.change(folder, { target: { value: "  " } });
+    fireEvent.submit(form);
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(folder, { target: { value: "my-folder" } });
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent(missing);
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).not.toHaveTextContent(
+      "private runtime key",
+    );
+    fireEvent.submit(form);
+    expect(await screen.findByRole("status")).toHaveTextContent("1 added");
+    for (const [, data] of request.mock.calls) {
+      expect(data).toEqual({
+        folderId: "my-folder",
+        useEnvironmentApiKey: true,
+      });
+    }
+  });
+
   it("shows a safe failure and allows another attempt", async () => {
     const request = vi
       .fn()
@@ -85,5 +179,51 @@ describe("Yandex Cloud connection", () => {
     );
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps known denial guidance but never echoes an unexpected response", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "success",
+        content: { ok: false, message: "test-ui-key / test-folder" },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        content: {
+          ok: false,
+          message: "Yandex Cloud rejected the API key. Check it and try again.",
+        },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        content: {
+          ok: true,
+          added: 1,
+          updated: 0,
+          models: [],
+          warning: "test-ui-key",
+        },
+      });
+    setup(request);
+    const form = screen.getByRole("form");
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).not.toHaveTextContent(
+      /test-ui-key|test-folder/,
+    );
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "rejected the API key",
+    );
+    fireEvent.submit(form);
+    expect(await screen.findByRole("status")).not.toHaveTextContent(
+      "test-ui-key",
+    );
+    fireEvent.change(screen.getByLabelText("Folder ID"), {
+      target: { value: "  " },
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.submit(form);
+    expect(request).toHaveBeenCalledTimes(3);
   });
 });

@@ -489,6 +489,46 @@ test("timeout during event processing cannot accept an immediately completed ite
   assert.equal(result.plan, undefined);
 });
 
+test("a stream of immediate empty chunks cannot starve the deadline", async () => {
+  const { result } = await run(
+    { options: { mode: "single", callTimeoutMs: 15 } },
+    async function* () {
+      for (let i = 0; i < 100000; i++) yield {};
+      yield { text: plan, finishReason: "stop" };
+    },
+  );
+  assert.equal(result.calls[0].status, "timeout");
+  assert.equal(result.plan, undefined);
+});
+
+test("an early stop does not confirm later appended text", async () => {
+  const { result } = await run(
+    { options: { mode: "single", requireConfirmedSynthesis: true } },
+    async function* () {
+      yield { text: plan.slice(0, 12), finishReason: "stop" };
+      yield { text: plan.slice(12) };
+    },
+  );
+  assert.equal(result.calls[0].completionConfirmed, false);
+  assert.equal(result.plan, undefined);
+});
+
+test("observer mutation cannot convert an unconfirmed reply into a plan", async () => {
+  for await (const event of runBvc({
+    task: "Plan the fix",
+    roles,
+    options: { mode: "single", requireConfirmedSynthesis: true },
+    adapter: {
+      async *stream() {
+        yield { text: plan };
+      },
+    },
+  })) {
+    if (event.type === "call_end") event.call.completionConfirmed = true;
+    if (event.type === "complete") assert.equal(event.result.plan, undefined);
+  }
+});
+
 test("oversized input is rejected before sending it to a model", async () => {
   const { result } = await run({
     context: "x".repeat(2000),

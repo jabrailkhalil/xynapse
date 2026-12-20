@@ -129,13 +129,6 @@ export async function fetchwithRequestOptions(
       await logResponse(resp);
     }
 
-    if (!resp.ok) {
-      const requestId = resp.headers.get("x-request-id");
-      if (requestId) {
-        console.log(`Request ID: ${requestId}, Status: ${resp.status}`);
-      }
-    }
-
     return resp;
   } catch (error) {
     // Verbose logging for errors

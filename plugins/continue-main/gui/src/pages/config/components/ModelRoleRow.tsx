@@ -12,9 +12,9 @@ interface ModelRoleRowProps {
   description: string | ReactNode;
   models: ModelDescription[];
   selectedModel: ModelDescription | undefined;
-  onSelect: (model: ModelDescription | null) => void;
+  onSelect: (model: ModelDescription) => void;
   onConfigure: (model: ModelDescription | null) => void;
-  setupURL: string;
+  onSetup: () => void;
   shortcut?: ReactNode;
 }
 
@@ -26,11 +26,11 @@ export function ModelRoleRow({
   selectedModel,
   onSelect,
   onConfigure,
-  setupURL,
+  onSetup,
   shortcut,
 }: ModelRoleRowProps) {
   return (
-    <div className="py-6 first:pt-0 last:pb-0">
+    <div className="py-5 first:pt-0 last:pb-0" data-model-role={role}>
       <div className="mb-2">
         <div className="flex items-center gap-2">
           <span className="text-base font-medium">{displayName}</span>
@@ -39,23 +39,23 @@ export function ModelRoleRow({
         <p className="text-description mt-1 text-xs">{description}</p>
       </div>
       <div className="flex items-center gap-2">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <ModelRoleSelector
             displayName={displayName}
-            description={description}
             models={models}
             selectedModel={selectedModel ?? null}
             onSelect={onSelect}
-            setupURL={setupURL}
-            hideTitle={true}
+            onSetup={onSetup}
           />
         </div>
-        {selectedModel && (
-          <ToolTip content="Configure">
+        {models.length > 0 && (
+          <ToolTip content="Open model settings">
             <Button
+              aria-label={`Open ${displayName} model settings`}
+              type="button"
               variant="ghost"
               size="sm"
-              onClick={() => onConfigure(selectedModel)}
+              onClick={() => onConfigure(selectedModel ?? models[0] ?? null)}
               className="text-description hover:enabled:text-foreground my-0 h-6 w-6 p-0"
             >
               <Cog6ToothIcon className="h-4 w-4 flex-shrink-0" />

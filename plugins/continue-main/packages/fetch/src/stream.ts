@@ -1,3 +1,7 @@
+import { parseSse } from "./sse.js";
+
+export { parseDataLine } from "./sse.js";
+
 export async function* toAsyncIterable(
   nodeReadable: NodeJS.ReadableStream,
 ): AsyncGenerator<Uint8Array> {
@@ -15,7 +19,18 @@ export async function* streamResponse(
   }
 
   if (response.status !== 200) {
-    throw new Error(await response.text());
+    // Drop provider-controlled error bodies. Neither headers nor arbitrary
+    // error text should reach host logs via a thrown stream error.
+    const status = response.status;
+    const body = response.body as
+      | (ReadableStream & { destroy?: () => void })
+      | null;
+    if (typeof body?.cancel === "function") await body.cancel().catch(() => {});
+    else body?.destroy?.();
+    throw Object.assign(
+      new Error(`Streaming request failed (HTTP ${status})`),
+      { status },
+    );
   }
 
   if (!response.body) {
@@ -77,80 +92,8 @@ export async function* streamResponse(
   }
 }
 
-// Export for testing purposes
-export function parseDataLine(line: string): any {
-  const json = line.startsWith("data: ")
-    ? line.slice("data: ".length)
-    : line.slice("data:".length);
-
-  try {
-    const data = JSON.parse(json);
-    if (data.error) {
-      if (
-        data.error &&
-        typeof data.error === "object" &&
-        "message" in data.error
-      ) {
-        throw new Error(
-          "Error streaming response: provider reported a failure",
-        );
-      }
-      throw new Error("Error streaming response: provider reported a failure");
-    }
-
-    return data;
-  } catch (e) {
-    // If the error was thrown by our error check, rethrow it
-    if (
-      e instanceof Error &&
-      e.message.startsWith("Error streaming response:")
-    ) {
-      throw e;
-    }
-    // Otherwise it's a JSON parsing error
-    throw new Error("Malformed JSON sent from server");
-  }
-}
-
-function parseSseLine(line: string): { done: boolean; data: any } {
-  if (line.startsWith("data:[DONE]") || line.startsWith("data: [DONE]")) {
-    return { done: true, data: undefined };
-  }
-  if (line.startsWith("data:")) {
-    return { done: false, data: parseDataLine(line) };
-  }
-  if (line.startsWith(": ping")) {
-    return { done: true, data: undefined };
-  }
-  return { done: false, data: undefined };
-}
-
 export async function* streamSse(response: Response): AsyncGenerator<any> {
-  let buffer = "";
-  for await (const value of streamResponse(response)) {
-    buffer += value;
-
-    let position: number;
-    while ((position = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, position);
-      buffer = buffer.slice(position + 1);
-
-      const { done, data } = parseSseLine(line);
-      if (done) {
-        break;
-      }
-      if (data) {
-        yield data;
-      }
-    }
-  }
-
-  if (buffer.length > 0) {
-    const { done, data } = parseSseLine(buffer);
-    if (!done && data) {
-      yield data;
-    }
-  }
+  yield* parseSse(streamResponse(response));
 }
 
 export async function* streamJSON(response: Response): AsyncGenerator<any> {
@@ -165,7 +108,7 @@ export async function* streamJSON(response: Response): AsyncGenerator<any> {
         const data = JSON.parse(line);
         yield data;
       } catch (e) {
-        throw new Error(`Malformed JSON sent from server: ${line}`);
+        throw new SyntaxError("Malformed JSON sent from server");
       }
       buffer = buffer.slice(position + 1);
     }

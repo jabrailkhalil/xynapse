@@ -13,6 +13,7 @@ import {
 } from "../index.js";
 
 import { Logger } from "../util/Logger.js";
+import { browserDiagnostics } from "./browserProfile.js";
 import { finalToBrowserConfig } from "./load.js";
 import { IProfileLoader } from "./profile/IProfileLoader.js";
 
@@ -144,19 +145,12 @@ export class ProfileLifecycleManager {
       return this.savedBrowserConfigResult;
     } else {
       const result = await this.loadConfig(additionalContextProviders);
-      if (!result.config) {
-        return {
-          ...result,
-          config: undefined,
-        };
-      }
-      const serializedConfig = await finalToBrowserConfig(
-        result.config,
-        this.ide,
-      );
       return {
-        ...result,
-        config: serializedConfig,
+        configLoadInterrupted: result.configLoadInterrupted,
+        errors: browserDiagnostics(result.errors),
+        config: result.config
+          ? await finalToBrowserConfig(result.config, this.ide)
+          : undefined,
       };
     }
   }

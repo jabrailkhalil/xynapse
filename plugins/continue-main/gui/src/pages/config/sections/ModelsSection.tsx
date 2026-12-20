@@ -2,6 +2,7 @@ import { ModelRole } from "@xynapse/config-yaml";
 import { ModelDescription } from "core";
 import Shortcut from "../../../components/gui/Shortcut";
 import { useEditModel } from "../../../components/mainInput/Lump/useEditBlock";
+import { modelValue } from "../../../components/modelSelection/modelOptions";
 import { Card, Divider } from "../../../components/ui";
 import { useAuth } from "../../../context/Auth";
 import { AddModelForm } from "../../../forms/AddModelForm";
@@ -19,27 +20,24 @@ export function ModelsSection() {
   const config = useAppSelector((state) => state.config.config);
   const jetbrains = isJetBrains();
 
-  function handleRoleUpdate(role: ModelRole, model: ModelDescription | null) {
-    if (!model) {
-      return;
-    }
-
+  function handleRoleUpdate(role: ModelRole, model: ModelDescription) {
     void dispatch(
       updateSelectedModelByRole({
         role,
         selectedProfile,
-        modelTitle: model.title,
+        modelTitle: modelValue(model),
       }),
     );
   }
 
   const handleConfigureModel = useEditModel();
 
-  function handleAddModel() {
+  function handleAddModel(targetRole: "chat" | "edit" = "chat") {
     dispatch(setShowDialog(true));
     dispatch(
       setDialogMessage(
         <AddModelForm
+          targetRole={targetRole}
           onDone={() => {
             dispatch(setShowDialog(false));
           }}
@@ -52,8 +50,8 @@ export function ModelsSection() {
     <div className="space-y-4">
       <ConfigHeader
         title="Models"
-        subtext="The bottom Xynapse chat uses the Chat model for Chat, Plan, Edit, and Full. The Edit model remains available for selected-code inline edits."
-        onAddClick={handleAddModel}
+        subtext="Choose a model for each task. Use the gear to edit its configuration."
+        onAddClick={() => handleAddModel()}
         addButtonTooltip="Add model"
       />
 
@@ -68,14 +66,14 @@ export function ModelsSection() {
           }
           description={
             <span>
-              Used by the current chat window and Core runtime modes
+              Used in Xynapse chat for Chat, Plan, Edit and Full modes.
             </span>
           }
           models={config.modelsByRole.chat}
           selectedModel={config.selectedModelByRole.chat ?? undefined}
           onSelect={(model) => handleRoleUpdate("chat", model)}
           onConfigure={handleConfigureModel}
-          setupURL="https://docs.continue.dev/chat/model-setup"
+          onSetup={() => handleAddModel("chat")}
         />
 
         {/* Jetbrains has a model selector inline */}
@@ -90,16 +88,12 @@ export function ModelsSection() {
                   (<Shortcut>cmd I</Shortcut>)
                 </span>
               }
-              description={
-                <span>
-                  Used only by inline selected-code edits
-                </span>
-              }
+              description={<span>Used for inline edits to selected code.</span>}
               models={config.modelsByRole.edit}
               selectedModel={config.selectedModelByRole.edit ?? undefined}
               onSelect={(model) => handleRoleUpdate("edit", model)}
               onConfigure={handleConfigureModel}
-              setupURL="https://docs.continue.dev/edit/model-setup"
+              onSetup={() => handleAddModel("edit")}
             />
           </>
         )}

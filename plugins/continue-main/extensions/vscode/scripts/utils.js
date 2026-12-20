@@ -371,9 +371,13 @@ async function copyScripts() {
 // So to facilitate development workflows, we always include a timestamp string
 // in the build
 function writeBuildTimestamp() {
+  const epoch = process.env.SOURCE_DATE_EPOCH;
+  if (epoch !== undefined && !/^\d{1,12}$/.test(epoch))
+    throw new Error("SOURCE_DATE_EPOCH must be integer Unix seconds");
+  const stamp = epoch === undefined ? new Date() : new Date(Number(epoch) * 1000);
   fs.writeFileSync(
     path.join(continueDir, "extensions/vscode", "src/.buildTimestamp.ts"),
-    `export default "${new Date().toISOString()}";\n`,
+    `export default "${stamp.toISOString()}";\n`,
   );
 }
 

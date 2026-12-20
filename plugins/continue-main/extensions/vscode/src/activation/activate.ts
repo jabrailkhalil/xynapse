@@ -44,6 +44,9 @@ export async function activateExtension(context: vscode.ExtensionContext) {
   setupInlineTips(context);
 
   const vscodeExtension = new VsCodeExtension(context);
+  // registerAllCommands queries the workbench asynchronously. Resolve
+  // activation only after the first command invocation can reach a handler.
+  await vscodeExtension.commandsReady;
 
   // Keep Assistant visible in the secondary sidebar by default on startup.
   // This mirrors expected Copilot-like behavior in the right panel.

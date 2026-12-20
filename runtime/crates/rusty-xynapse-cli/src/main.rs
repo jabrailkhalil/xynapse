@@ -9,6 +9,7 @@
 mod init;
 mod input;
 mod render;
+mod stream_output;
 
 use std::collections::BTreeSet;
 use std::env;
@@ -25,9 +26,9 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use api::{
     detect_provider_kind, resolve_startup_auth_source, AnthropicClient, AuthSource,
-    ContentBlockDelta, InputContentBlock, InputMessage, MessageRequest, MessageResponse,
-    OutputContentBlock, PromptCache, ProviderClient as ApiProviderClient, ProviderKind,
-    StreamEvent as ApiStreamEvent, ToolChoice, ToolDefinition, ToolResultContentBlock,
+    InputContentBlock, InputMessage, MessageRequest, PromptCache,
+    ProviderClient as ApiProviderClient, ProviderKind, ToolChoice, ToolDefinition,
+    ToolResultContentBlock,
 };
 
 use commands::{
@@ -52,6 +53,7 @@ use runtime::{
 };
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use stream_output::{display_tools, response_to_events, StreamOutput};
 use tools::{
     execute_tool, mvp_tool_specs, GlobalToolRegistry, RuntimeToolDefinition, ToolSearchOutput,
 };
@@ -1455,20 +1457,18 @@ fn resolve_model_alias_with_config(model: &str) -> String {
 }
 
 /// Validate model syntax at parse time.
-/// Accepts: known aliases (opus, sonnet, haiku) or provider/model pattern.
+/// Accepts known aliases, unambiguous bare identifiers and provider/model routes.
 /// Rejects: empty, whitespace-only, strings with spaces, or invalid chars.
 fn validate_model_syntax(model: &str) -> Result<(), String> {
     let trimmed = model.trim();
     if trimmed.is_empty() {
         return Err("model string cannot be empty".to_string());
     }
-    // Known aliases are always valid
-    match trimmed {
-        "opus" | "sonnet" | "haiku" => return Ok(()),
-        _ => {}
+    if matches!(trimmed, "opus" | "sonnet" | "haiku") || api::is_unambiguous_model_id(trimmed) {
+        return Ok(());
     }
     // Check for spaces (malformed)
-    if trimmed.contains(' ') {
+    if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(format!(
             "invalid model syntax: '{trimmed}' contains spaces. Use provider/model format or known alias"
         ));
@@ -2533,7 +2533,14 @@ fn dump_manifests(
     manifests_dir: Option<&Path>,
     output_format: CliOutputFormat,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let workspace_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // Installed binaries are portable. Resolve the development checkout
+    // only when this diagnostic command is invoked.
+    let cwd = std::env::current_dir()?;
+    let workspace_dir = cwd
+        .ancestors()
+        .flat_map(|dir| [dir.to_path_buf(), dir.join("runtime")])
+        .find(|dir| dir.join("crates/rusty-xynapse-cli/Cargo.toml").is_file())
+        .unwrap_or(cwd);
     dump_manifests_at_path(&workspace_dir, manifests_dir, output_format)
 }
 
@@ -4325,11 +4332,16 @@ impl LiveCli {
             Ok(summary) => {
                 self.replace_runtime(runtime)?;
                 spinner.finish(
-                    "🧬 Xynapse done",
+                    if summary.incomplete_reason.is_some() {
+                        "🧬 Xynapse incomplete"
+                    } else {
+                        "🧬 Xynapse done"
+                    },
                     TerminalRenderer::new().color_theme(),
                     &mut stdout,
                 )?;
                 println!();
+                warn_if_incomplete(&summary);
                 if let Some(event) = summary.auto_compaction {
                     println!(
                         "{}",
@@ -4375,6 +4387,7 @@ impl LiveCli {
         self.persist_session()?;
         let final_text = final_assistant_text(&summary);
         println!("{final_text}");
+        warn_if_incomplete(&summary);
         Ok(())
     }
 
@@ -4388,17 +4401,20 @@ impl LiveCli {
         self.persist_session()?;
         println!(
             "{}",
-            json!({
-                "message": final_assistant_text(&summary),
-                "compact": true,
-                "model": self.model,
-                "usage": {
-                    "input_tokens": summary.usage.input_tokens,
-                    "output_tokens": summary.usage.output_tokens,
-                    "cache_creation_input_tokens": summary.usage.cache_creation_input_tokens,
-                    "cache_read_input_tokens": summary.usage.cache_read_input_tokens,
-                },
-            })
+            completion_json(
+                &summary,
+                json!({
+                    "message": final_assistant_text(&summary),
+                    "compact": true,
+                    "model": self.model,
+                    "usage": {
+                        "input_tokens": summary.usage.input_tokens,
+                        "output_tokens": summary.usage.output_tokens,
+                        "cache_creation_input_tokens": summary.usage.cache_creation_input_tokens,
+                        "cache_read_input_tokens": summary.usage.cache_read_input_tokens,
+                    },
+                })
+            )
         );
         Ok(())
     }
@@ -4413,30 +4429,33 @@ impl LiveCli {
         self.persist_session()?;
         println!(
             "{}",
-            json!({
-                "message": final_assistant_text(&summary),
-                "model": self.model,
-                "iterations": summary.iterations,
-                "auto_compaction": summary.auto_compaction.map(|event| json!({
-                    "removed_messages": event.removed_message_count,
-                    "notice": format_auto_compaction_notice(event.removed_message_count),
-                })),
-                "tool_uses": collect_tool_uses(&summary),
-                "tool_results": collect_tool_results(&summary),
-                "prompt_cache_events": collect_prompt_cache_events(&summary),
-                "usage": {
-                    "input_tokens": summary.usage.input_tokens,
-                    "output_tokens": summary.usage.output_tokens,
-                    "cache_creation_input_tokens": summary.usage.cache_creation_input_tokens,
-                    "cache_read_input_tokens": summary.usage.cache_read_input_tokens,
-                },
-                "estimated_cost": format_usd(
-                    summary.usage.estimate_cost_usd_with_pricing(
-                        pricing_for_model(&self.model)
-                            .unwrap_or_else(runtime::ModelPricing::default_sonnet_tier)
-                    ).total_cost_usd()
-                )
-            })
+            completion_json(
+                &summary,
+                json!({
+                    "message": final_assistant_text(&summary),
+                    "model": self.model,
+                    "iterations": summary.iterations,
+                    "auto_compaction": summary.auto_compaction.map(|event| json!({
+                        "removed_messages": event.removed_message_count,
+                        "notice": format_auto_compaction_notice(event.removed_message_count),
+                    })),
+                    "tool_uses": collect_tool_uses(&summary),
+                    "tool_results": collect_tool_results(&summary),
+                    "prompt_cache_events": collect_prompt_cache_events(&summary),
+                    "usage": {
+                        "input_tokens": summary.usage.input_tokens,
+                        "output_tokens": summary.usage.output_tokens,
+                        "cache_creation_input_tokens": summary.usage.cache_creation_input_tokens,
+                        "cache_read_input_tokens": summary.usage.cache_read_input_tokens,
+                    },
+                    "estimated_cost": format_usd(
+                        summary.usage.estimate_cost_usd_with_pricing(
+                            pricing_for_model(&self.model)
+                                .unwrap_or_else(runtime::ModelPricing::default_sonnet_tier)
+                        ).total_cost_usd()
+                    )
+                })
+            )
         );
         Ok(())
     }
@@ -5195,6 +5214,9 @@ impl LiveCli {
         let summary = runtime.run_turn(prompt, Some(&mut permission_prompter))?;
         let text = final_assistant_text(&summary).trim().to_string();
         runtime.shutdown_plugins()?;
+        if let Some(reason) = summary.incomplete_reason {
+            return Err(format!("Incomplete internal model response ({reason})").into());
+        }
         Ok(text)
     }
 
@@ -7653,7 +7675,6 @@ impl ApiClient for AnthropicRuntimeClient {
 impl AnthropicRuntimeClient {
     /// Consume a single streaming response, optionally applying a stall
     /// timeout on the first event for post-tool continuations.
-    #[allow(clippy::too_many_lines)]
     async fn consume_stream(
         &self,
         message_request: &MessageRequest,
@@ -7673,173 +7694,51 @@ impl AnthropicRuntimeClient {
         } else {
             &mut sink
         };
-        let renderer = TerminalRenderer::new();
-        let mut markdown_stream = MarkdownStreamState::default();
-        let mut events = Vec::new();
-        let mut pending_tool: Option<(String, String, String)> = None;
-        let mut pending_thinking: Option<(String, Option<String>)> = None;
-        let mut block_has_thinking_summary = false;
-        let mut saw_stop = false;
+        let mut output = StreamOutput::default();
         let mut received_any_event = false;
-
         loop {
             let next = if apply_stall_timeout && !received_any_event {
-                match tokio::time::timeout(POST_TOOL_STALL_TIMEOUT, stream.next_event()).await {
-                    Ok(inner) => inner.map_err(|error| {
-                        RuntimeError::new(format_user_visible_api_error(&self.session_id, &error))
-                    })?,
-                    Err(_elapsed) => {
-                        return Err(RuntimeError::new(
-                            "post-tool stall: model did not respond within timeout",
-                        ));
-                    }
-                }
+                tokio::time::timeout(POST_TOOL_STALL_TIMEOUT, stream.next_event())
+                    .await
+                    .map_err(|_| {
+                        RuntimeError::new("post-tool stall: model did not respond within timeout")
+                    })?
             } else {
-                stream.next_event().await.map_err(|error| {
-                    RuntimeError::new(format_user_visible_api_error(&self.session_id, &error))
-                })?
+                stream.next_event().await
             };
-
-            let Some(event) = next else {
-                break;
-            };
-            received_any_event = true;
-
-            match event {
-                ApiStreamEvent::MessageStart(start) => {
-                    for block in start.message.content {
-                        push_output_block(
-                            block,
-                            out,
-                            &mut events,
-                            &mut pending_tool,
-                            true,
-                            &mut block_has_thinking_summary,
-                        )?;
-                    }
+            match next {
+                Ok(Some(event)) => {
+                    received_any_event = true;
+                    output.push(&event, out, self.progress_reporter.as_ref())?;
                 }
-                ApiStreamEvent::ContentBlockStart(start) => {
-                    if let OutputContentBlock::Thinking {
-                        thinking,
-                        signature,
-                    } = &start.content_block
-                    {
-                        pending_thinking = Some((thinking.clone(), signature.clone()));
-                    }
-                    push_output_block(
-                        start.content_block,
-                        out,
-                        &mut events,
-                        &mut pending_tool,
-                        true,
-                        &mut block_has_thinking_summary,
-                    )?;
-                }
-                ApiStreamEvent::ContentBlockDelta(delta) => match delta.delta {
-                    ContentBlockDelta::TextDelta { text } => {
-                        if !text.is_empty() {
-                            if let Some(progress_reporter) = &self.progress_reporter {
-                                progress_reporter.mark_text_phase(&text);
-                            }
-                            if let Some(rendered) = markdown_stream.push(&renderer, &text) {
-                                write!(out, "{rendered}")
-                                    .and_then(|()| out.flush())
-                                    .map_err(|error| RuntimeError::new(error.to_string()))?;
-                            }
-                            events.push(AssistantEvent::TextDelta(text));
-                        }
-                    }
-                    ContentBlockDelta::InputJsonDelta { partial_json } => {
-                        if let Some((_, _, input)) = &mut pending_tool {
-                            input.push_str(&partial_json);
-                        }
-                    }
-                    ContentBlockDelta::ThinkingDelta { thinking } => {
-                        pending_thinking
-                            .get_or_insert_with(|| (String::new(), None))
-                            .0
-                            .push_str(&thinking);
-                        if !block_has_thinking_summary {
-                            render_thinking_block_summary(out, None, false)?;
-                            block_has_thinking_summary = true;
-                        }
-                    }
-                    ContentBlockDelta::SignatureDelta { signature } => {
-                        pending_thinking
-                            .get_or_insert_with(|| (String::new(), None))
-                            .1
-                            .get_or_insert_with(String::new)
-                            .push_str(&signature);
-                    }
-                },
-                ApiStreamEvent::ContentBlockStop(_) => {
-                    if let Some((thinking, signature)) = pending_thinking.take() {
-                        events.push(AssistantEvent::Thinking {
-                            thinking,
-                            signature,
-                        });
-                    }
-                    block_has_thinking_summary = false;
-                    if let Some(rendered) = markdown_stream.flush(&renderer) {
-                        write!(out, "{rendered}")
-                            .and_then(|()| out.flush())
-                            .map_err(|error| RuntimeError::new(error.to_string()))?;
-                    }
-                    if let Some((id, name, input)) = pending_tool.take() {
-                        if let Some(progress_reporter) = &self.progress_reporter {
-                            progress_reporter.mark_tool_phase(&name, &input);
-                        }
-                        // Display tool call now that input is fully accumulated
-                        writeln!(out, "\n{}", format_tool_call_start(&name, &input))
-                            .and_then(|()| out.flush())
-                            .map_err(|error| RuntimeError::new(error.to_string()))?;
-                        events.push(AssistantEvent::ToolUse { id, name, input });
-                    }
-                }
-                ApiStreamEvent::MessageDelta(delta) => {
-                    events.push(AssistantEvent::Usage(delta.usage.token_usage()));
-                }
-                ApiStreamEvent::MessageStop(_) => {
-                    saw_stop = true;
-                    if let Some(rendered) = markdown_stream.flush(&renderer) {
-                        write!(out, "{rendered}")
-                            .and_then(|()| out.flush())
-                            .map_err(|error| RuntimeError::new(error.to_string()))?;
-                    }
-                    events.push(AssistantEvent::MessageStop);
+                Ok(None) => break,
+                Err(error) => {
+                    output.flush(out)?;
+                    return Err(RuntimeError::new(format_user_visible_api_error(
+                        &self.session_id,
+                        &error,
+                    )));
                 }
             }
         }
 
-        push_prompt_cache_record(&self.client, &mut events);
-
-        if !saw_stop
-            && events.iter().any(|event| {
-                matches!(event, AssistantEvent::TextDelta(text) if !text.is_empty())
-                    || matches!(event, AssistantEvent::ToolUse { .. })
-            })
-        {
-            events.push(AssistantEvent::MessageStop);
-        }
-
-        if events
-            .iter()
-            .any(|event| matches!(event, AssistantEvent::MessageStop))
-        {
-            return Ok(events);
-        }
-
-        let response = self
-            .client
-            .send_message(&MessageRequest {
-                stream: false,
-                ..message_request.clone()
-            })
-            .await
-            .map_err(|error| {
-                RuntimeError::new(format_user_visible_api_error(&self.session_id, &error))
-            })?;
-        let mut events = response_to_events(response, out)?;
+        let mut events = match output.finish(out)? {
+            Some(events) => events,
+            None => {
+                let response = self
+                    .client
+                    .send_message(&MessageRequest {
+                        stream: false,
+                        ..message_request.clone()
+                    })
+                    .await
+                    .map_err(|error| {
+                        RuntimeError::new(format_user_visible_api_error(&self.session_id, &error))
+                    })?;
+                response_to_events(response, out)?
+            }
+        };
+        display_tools(&events, out, self.progress_reporter.as_ref())?;
         push_prompt_cache_record(&self.client, &mut events);
         Ok(events)
     }
@@ -7943,6 +7842,22 @@ fn format_context_window_blocked_error(session_id: &str, error: &api::ApiError) 
     lines.push("  Retry            rerun after compacting or reducing the request".to_string());
 
     lines.join("\n")
+}
+
+fn completion_json(
+    summary: &runtime::TurnSummary,
+    mut output: serde_json::Value,
+) -> serde_json::Value {
+    if let Some(reason) = &summary.incomplete_reason {
+        output["incomplete_reason"] = json!(reason);
+    }
+    output
+}
+
+fn warn_if_incomplete(summary: &runtime::TurnSummary) {
+    if let Some(reason) = &summary.incomplete_reason {
+        eprintln!("Incomplete model response ({reason}). The available text may be partial.");
+    }
 }
 
 fn final_assistant_text(summary: &runtime::TurnSummary) -> String {
@@ -8666,86 +8581,6 @@ fn render_thinking_block_summary(
         .map_err(|error| RuntimeError::new(error.to_string()))
 }
 
-fn push_output_block(
-    block: OutputContentBlock,
-    out: &mut (impl Write + ?Sized),
-    events: &mut Vec<AssistantEvent>,
-    pending_tool: &mut Option<(String, String, String)>,
-    streaming_tool_input: bool,
-    block_has_thinking_summary: &mut bool,
-) -> Result<(), RuntimeError> {
-    match block {
-        OutputContentBlock::Text { text } => {
-            if !text.is_empty() {
-                let rendered = TerminalRenderer::new().markdown_to_ansi(&text);
-                write!(out, "{rendered}")
-                    .and_then(|()| out.flush())
-                    .map_err(|error| RuntimeError::new(error.to_string()))?;
-                events.push(AssistantEvent::TextDelta(text));
-            }
-        }
-        OutputContentBlock::ToolUse { id, name, input } => {
-            // During streaming, the initial content_block_start has an empty input ({}).
-            // The real input arrives via input_json_delta events. In
-            // non-streaming responses, preserve a legitimate empty object.
-            let initial_input = if streaming_tool_input
-                && input.is_object()
-                && input.as_object().is_some_and(serde_json::Map::is_empty)
-            {
-                String::new()
-            } else {
-                input.to_string()
-            };
-            *pending_tool = Some((id, name, initial_input));
-        }
-        OutputContentBlock::Thinking {
-            thinking,
-            signature,
-        } => {
-            render_thinking_block_summary(out, Some(thinking.chars().count()), false)?;
-            if !streaming_tool_input {
-                events.push(AssistantEvent::Thinking {
-                    thinking,
-                    signature,
-                });
-            }
-            *block_has_thinking_summary = true;
-        }
-        OutputContentBlock::RedactedThinking { .. } => {
-            render_thinking_block_summary(out, None, true)?;
-            *block_has_thinking_summary = true;
-        }
-    }
-    Ok(())
-}
-
-fn response_to_events(
-    response: MessageResponse,
-    out: &mut (impl Write + ?Sized),
-) -> Result<Vec<AssistantEvent>, RuntimeError> {
-    let mut events = Vec::new();
-    let mut pending_tool = None;
-
-    for block in response.content {
-        let mut block_has_thinking_summary = false;
-        push_output_block(
-            block,
-            out,
-            &mut events,
-            &mut pending_tool,
-            false,
-            &mut block_has_thinking_summary,
-        )?;
-        if let Some((id, name, input)) = pending_tool.take() {
-            events.push(AssistantEvent::ToolUse { id, name, input });
-        }
-    }
-
-    events.push(AssistantEvent::Usage(response.usage.token_usage()));
-    events.push(AssistantEvent::MessageStop);
-    Ok(events)
-}
-
 fn push_prompt_cache_record(client: &ApiProviderClient, events: &mut Vec<AssistantEvent>) {
     // `ApiProviderClient::take_last_prompt_cache_record` is a pass-through
     // to the Anthropic variant and returns `None` for OpenAI-compat /
@@ -9152,7 +8987,7 @@ mod tests {
         format_unknown_slash_command_message, format_user_visible_api_error, max_tokens_for_model,
         merge_prompt_with_stdin, normalize_permission_mode, parse_args, parse_export_args,
         parse_git_status_branch, parse_git_status_metadata_for, parse_git_workspace_summary,
-        parse_history_count, permission_policy, print_help_to, push_output_block,
+        parse_history_count, permission_policy, print_help_to,
         render_config_report, render_diff_report, render_diff_report_for, render_help_topic,
         render_memory_report, render_prompt_history_report, render_repl_help, render_resume_usage,
         render_session_markdown, resolve_model_alias, resolve_model_alias_with_config,
@@ -10559,11 +10394,11 @@ mod tests {
             "prompt".to_string(),
             "test".to_string(),
             "--model".to_string(),
-            "gpt-4".to_string(),
+            "gpt_4".to_string(),
         ])
-        .expect_err("`--model gpt-4` should fail with OpenAI hint");
+        .expect_err("`--model gpt_4` should fail with OpenAI hint");
         assert!(
-            err_gpt.contains("Did you mean `openai/gpt-4`?"),
+            err_gpt.contains("Did you mean `openai/gpt_4`?"),
             "GPT model error should hint openai/ prefix: {err_gpt}"
         );
         assert!(
@@ -12596,58 +12431,6 @@ UU conflicted.rs",
         assert_eq!(
             describe_tool_progress("grep_search", r#"{"pattern":"ultraplan","path":"rust"}"#),
             "grep `ultraplan` in rust"
-        );
-    }
-
-    #[test]
-    fn push_output_block_renders_markdown_text() {
-        let mut out = Vec::new();
-        let mut events = Vec::new();
-        let mut pending_tool = None;
-        let mut block_has_thinking_summary = false;
-
-        push_output_block(
-            OutputContentBlock::Text {
-                text: "# Heading".to_string(),
-            },
-            &mut out,
-            &mut events,
-            &mut pending_tool,
-            false,
-            &mut block_has_thinking_summary,
-        )
-        .expect("text block should render");
-
-        let rendered = String::from_utf8(out).expect("utf8");
-        assert!(rendered.contains("Heading"));
-        assert!(rendered.contains('\u{1b}'));
-    }
-
-    #[test]
-    fn push_output_block_skips_empty_object_prefix_for_tool_streams() {
-        let mut out = Vec::new();
-        let mut events = Vec::new();
-        let mut pending_tool = None;
-        let mut block_has_thinking_summary = false;
-
-        push_output_block(
-            OutputContentBlock::ToolUse {
-                id: "tool-1".to_string(),
-                name: "read_file".to_string(),
-                input: json!({}),
-            },
-            &mut out,
-            &mut events,
-            &mut pending_tool,
-            true,
-            &mut block_has_thinking_summary,
-        )
-        .expect("tool block should accumulate");
-
-        assert!(events.is_empty());
-        assert_eq!(
-            pending_tool,
-            Some(("tool-1".to_string(), "read_file".to_string(), String::new(),))
         );
     }
 

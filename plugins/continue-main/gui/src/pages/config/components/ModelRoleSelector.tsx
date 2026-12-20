@@ -1,183 +1,103 @@
-import { CheckIcon, ChevronUpDownIcon } from "@heroicons/react/24/outline";
-import { ModelDescription } from "core";
-import { LLMConfigurationStatuses } from "core/llm/constants";
-import { MouseEvent, ReactNode, useContext } from "react";
-import { defaultBorderRadius } from "../../../components";
-import InfoHover from "../../../components/InfoHover";
+import { ChevronUpDownIcon, PlusIcon } from "@heroicons/react/24/outline";
+import type { ModelDescription } from "core";
+import { useMemo } from "react";
+import { ModelIcon } from "../../../components/modelSelection/ModelIcon";
+import { ModelOptionLabel } from "../../../components/modelSelection/ModelOptionLabel";
 import {
+  modelOptions,
+  modelValue,
+  type ModelOption,
+} from "../../../components/modelSelection/modelOptions";
+import {
+  Button,
   Listbox,
   ListboxButton,
   ListboxOption,
   ListboxOptions,
-  Transition,
 } from "../../../components/ui";
-import { IdeMessengerContext } from "../../../context/IdeMessenger";
-import { fontSize } from "../../../util";
-import { ModelIcon } from "../../../components/modelSelection/ModelIcon";
 
 interface ModelRoleSelectorProps {
   models: ModelDescription[];
   selectedModel: ModelDescription | null;
-  onSelect: (model: ModelDescription | null) => void;
+  onSelect: (model: ModelDescription) => void;
   displayName: string;
-  description: string | ReactNode;
-  setupURL: string;
-  hideTitle?: boolean;
+  onSetup: () => void;
 }
 
-const ModelRoleSelector = ({
+export default function ModelRoleSelector({
   models,
   selectedModel,
   onSelect,
   displayName,
-  description,
-  setupURL,
-  hideTitle = false,
-}: ModelRoleSelectorProps) => {
-  const ideMessenger = useContext(IdeMessengerContext);
-
-  const noConfiguredModels = models.every(
-    (model) => model.configurationStatus !== LLMConfigurationStatuses.VALID,
+  onSetup,
+}: ModelRoleSelectorProps) {
+  const options = useMemo(() => modelOptions(models), [models]);
+  const selected = options.find(
+    (item) =>
+      item.value === modelValue(selectedModel) &&
+      (!selectedModel?.provider || item.provider === selectedModel.provider),
   );
+  const ready = options.some((item) => !item.problem);
+  const title =
+    selected?.title ??
+    (ready ? `Select ${displayName} model` : "Check model settings");
 
-  function handleSelect(title: string | null) {
-    onSelect(models.find((m) => m.title === title) ?? null);
-  }
-
-  function handleOptionClick(
-    showMissingApiKeyMsg: boolean,
-    e: MouseEvent<HTMLLIElement>,
-  ) {
-    if (showMissingApiKeyMsg) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+  if (!options.length) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="m-0 flex w-full items-center gap-2 py-2"
+        onClick={onSetup}
+      >
+        <PlusIcon className="h-4 w-4" aria-hidden="true" />
+        Add {displayName} model
+      </Button>
+    );
   }
 
   return (
-    <>
-      {!hideTitle && (
-        <div className="mt-2 flex flex-row items-center gap-1 sm:mt-0">
-          <span style={{ fontSize: fontSize(-1) }}>{displayName}</span>
-          <InfoHover size="3" id={displayName} msg={description} />
-        </div>
-      )}
-
-      <Listbox value={selectedModel?.title ?? null} onChange={handleSelect}>
-        <div className="relative">
-          {models.length === 0 ? (
-            <ListboxButton
-              onClick={() => ideMessenger.post("openUrl", setupURL)}
-              className="bg-input border-command-border hover:bg-list-active hover:text-list-active-foreground text-description w-full justify-between rounded border px-2 py-1.5 underline hover:underline"
+    <Listbox
+      value={selected ?? null}
+      onChange={(option: ModelOption | null) => {
+        if (!option || option.problem || option === selected) return;
+        const next = models.find((m) => modelValue(m) === option.value);
+        if (next) onSelect(next);
+      }}
+    >
+      <div className="relative">
+        <ListboxButton
+          aria-label={`${displayName} model, ${title}`}
+          className="bg-input border-command-border hover:bg-list-active hover:text-list-active-foreground w-full justify-between rounded border px-2 py-2"
+        >
+          <ModelIcon model={selected?.model} provider={selected?.provider} />
+          <span className="min-w-0 flex-1 truncate text-sm" title={title}>
+            {title}
+          </span>
+          <ChevronUpDownIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </ListboxButton>
+        <ListboxOptions className="box-border max-h-[45vh] w-[var(--button-width)] min-w-[min(95vw,10rem)] max-w-[95vw] py-1">
+          {options.map((option, index) => (
+            <ListboxOption
+              key={`${option.value}-${index}`}
+              value={option}
+              disabled={!!option.problem}
+              className="data-[focus]:bg-list-active data-[focus]:text-list-active-foreground"
             >
-              <span className="line-clamp-1" style={{ fontSize: fontSize(-1) }}>
-                Setup {displayName} model
-              </span>
-            </ListboxButton>
-          ) : (
-            <>
-              <ListboxButton
-                disabled={models.length === 0}
-                className="bg-input border-command-border hover:bg-list-active hover:text-list-active-foreground w-full justify-between rounded border px-2 py-1.5"
-              >
-                {models.length === 0 || noConfiguredModels ? (
-                  <span className="text-lightgray line-clamp-1 italic">
-                    {`No ${models.length === 0 ? "" : "valid "}${displayName} models${
-                      ["Chat", "Apply", "Edit"].includes(displayName)
-                        ? ". Using Chat model"
-                        : ""
-                    }`}
-                  </span>
-                ) : (
-                  <span
-                    className="flex items-center gap-2"
-                    style={{ fontSize: fontSize(-1) }}
-                  >
-                    <ModelIcon
-                      model={selectedModel?.model}
-                      provider={selectedModel?.provider}
-                    />
-                    {selectedModel?.title ?? `Select ${displayName} model`}
-                  </span>
-                )}
-
-                {models.length > 0 && (
-                  <div className="pointer-events-none flex items-center">
-                    <ChevronUpDownIcon className="h-3 w-3" aria-hidden="true" />
-                  </div>
-                )}
-              </ListboxButton>
-              <Transition>
-                <ListboxOptions
-                  style={{ borderRadius: defaultBorderRadius }}
-                  className="min-w-40"
-                >
-                  {[...models]
-                    .sort((a, b) => a.title.localeCompare(b.title))
-                    .map((option, idx) => {
-                      const isConfigInvalid =
-                        option.configurationStatus !==
-                        LLMConfigurationStatuses.VALID;
-                      let invalidMessage = "(Invalid config)";
-                      if (
-                        option.configurationStatus ===
-                        LLMConfigurationStatuses.MISSING_ENV_SECRET
-                      ) {
-                        invalidMessage = "(Missing env secret)";
-                      }
-                      if (
-                        option.configurationStatus ===
-                        LLMConfigurationStatuses.MISSING_API_KEY
-                      ) {
-                        invalidMessage = "(Missing API Key)";
-                      }
-
-                      return (
-                        <ListboxOption
-                          key={idx}
-                          value={option.title}
-                          disabled={isConfigInvalid}
-                          onClick={(e: any) =>
-                            handleOptionClick(isConfigInvalid, e)
-                          }
-                          className=""
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <div className="flex min-w-0 flex-1 items-center gap-2">
-                              <ModelIcon
-                                model={option.model}
-                                provider={option.provider}
-                              />
-                              <span
-                                className="line-clamp-1 truncate"
-                                style={{ fontSize: fontSize(-1) }}
-                              >
-                                {option.title}
-                                {isConfigInvalid && (
-                                  <span className="ml-2 text-[10px] italic">
-                                    {invalidMessage}
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-
-                            <div className="flex-shrink-0">
-                              {option.title === selectedModel?.title && (
-                                <CheckIcon className="h-3 w-3" />
-                              )}
-                            </div>
-                          </div>
-                        </ListboxOption>
-                      );
-                    })}
-                </ListboxOptions>
-              </Transition>
-            </>
-          )}
-        </div>
-      </Listbox>
-    </>
+              <ModelOptionLabel
+                option={option}
+                selected={option === selected}
+              />
+            </ListboxOption>
+          ))}
+        </ListboxOptions>
+        {(selected?.problem || !ready) && (
+          <div className="text-description mt-1 text-xs" role="status">
+            {selected?.problem ?? "No configured model is ready"}. Open model
+            settings to fix this.
+          </div>
+        )}
+      </div>
+    </Listbox>
   );
-};
-
-export default ModelRoleSelector;
+}

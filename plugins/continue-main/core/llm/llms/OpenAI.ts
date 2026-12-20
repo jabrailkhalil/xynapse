@@ -1,31 +1,33 @@
-import {
+import type {
+  ChatCompletion,
   ChatCompletionCreateParams,
   ChatCompletionMessageParam,
 } from "openai/resources/index";
+import type {
+  Response as OpenAIResponse,
+  ResponseCreateParamsBase,
+  ResponseStreamEvent,
+  Tool as ResponsesTool,
+} from "openai/resources/responses/responses.mjs";
 
-import { streamSse } from "@xynapse/fetch";
-import {
-  ChatMessage,
-  CompletionOptions,
-  LLMOptions,
-  Tool,
-} from "../../index.js";
+import { ChatMessage, CompletionOptions, LLMOptions } from "../../index.js";
 import { renderChatMessage } from "../../util/messageContent.js";
+import { PublicError } from "../../util/publicError.js";
 import { BaseLLM } from "../index.js";
 import {
-  fromChatCompletionChunk,
+  fromChatResponse,
   fromResponsesChunk,
   LlmApiRequestType,
   toChatBody,
   toResponsesInput,
 } from "../openaiTypeConverters.js";
 import {
-  ResponseInput,
-  ResponseInputItem,
-  ResponseInputMessageContentList,
-  ResponseCreateParamsBase,
-  Tool as ResponsesTool,
-} from "openai/resources/responses/responses.mjs";
+  assistantText,
+  chatCompletionStream,
+  checkCompletionReason,
+  readResponseJson,
+  responseEvents,
+} from "./chatStream.js";
 
 const NON_CHAT_MODELS = [
   "text-davinci-002",
@@ -56,139 +58,6 @@ const formatMessageForO1OrGpt5 = (messages: ChatCompletionMessageParam[]) => {
 
     return message;
   });
-};
-
-const formatMessageForO1OrGpt5ForResponses = (
-  messages: ChatCompletionMessageParam[],
-): ResponseInputItem[] => {
-  const input: ResponseInputItem[] = [];
-
-  const pushMessage = (
-    role: "user" | "assistant" | "system" | "developer",
-    content: string | ResponseInputMessageContentList,
-  ) => {
-    // o-series / gpt-5 use `developer` instead of `system`
-    const normalizedRole: "user" | "assistant" | "system" | "developer" =
-      role === "system" ? "developer" : role;
-
-    input.push({ role: normalizedRole, content });
-  };
-
-  for (const message of messages) {
-    switch (message.role) {
-      case "system":
-      case "developer": {
-        const content = message.content;
-        if (typeof content === "string") {
-          pushMessage("developer", content);
-        } else if (Array.isArray(content)) {
-          const parts: ResponseInputMessageContentList = content
-            .filter(
-              (p): p is { type: "text"; text: string } => p.type === "text",
-            )
-            .map((p) => ({ type: "input_text" as const, text: p.text }));
-          pushMessage("developer", parts.length ? parts : "");
-        }
-        break;
-      }
-
-      case "user": {
-        const content = message.content;
-        if (typeof content === "string") {
-          pushMessage("user", content);
-        } else if (Array.isArray(content)) {
-          const parts: ResponseInputMessageContentList = [];
-          for (const part of content) {
-            if (part.type === "text") {
-              parts.push({ type: "input_text", text: part.text });
-            } else if (part.type === "image_url") {
-              parts.push({
-                type: "input_image",
-                image_url: part.image_url.url,
-                detail: part.image_url.detail ?? "auto",
-              });
-            } else if (part.type === "file") {
-              parts.push({
-                type: "input_file",
-                file_data: part.file.file_data,
-                file_id: part.file.file_id ?? undefined,
-                filename: part.file.filename,
-              });
-            }
-          }
-          if (parts.length) {
-            pushMessage("user", parts);
-          }
-        }
-        break;
-      }
-
-      case "assistant": {
-        const content = message.content;
-        if (typeof content === "string") {
-          if (content.length) pushMessage("assistant", content);
-        } else if (Array.isArray(content)) {
-          const text = content
-            .filter(
-              (p): p is { type: "text"; text: string } => p.type === "text",
-            )
-            .map((p) => p.text)
-            .join("");
-          if (text.length) pushMessage("assistant", text);
-        }
-
-        if (Array.isArray(message.tool_calls)) {
-          for (const tc of message.tool_calls) {
-            if (tc.type === "function") {
-              input.push({
-                type: "function_call",
-                name: tc.function.name,
-                arguments: tc.function.arguments,
-                call_id: tc.id,
-              });
-            } else if (tc.type === "custom") {
-              input.push({
-                type: "custom_tool_call",
-                name: tc.custom.name,
-                input: tc.custom.input,
-                call_id: tc.id,
-              });
-            }
-          }
-        }
-        break;
-      }
-
-      case "tool": {
-        const content = message.content;
-        const output =
-          typeof content === "string"
-            ? content
-            : content
-                .filter(
-                  (p): p is { type: "text"; text: string } => p.type === "text",
-                )
-                .map((p) => p.text)
-                .join("");
-        input.push({
-          type: "function_call_output",
-          call_id: message.tool_call_id,
-          output,
-        });
-        break;
-      }
-
-      case "function": {
-        // Deprecated in Chat Completions; no safe mapping into Responses input
-        break;
-      }
-
-      default:
-        break;
-    }
-  }
-
-  return input;
 };
 
 class OpenAI extends BaseLLM {
@@ -237,18 +106,6 @@ class OpenAI extends BaseLLM {
     return SUPPORTED_MODELS.some((m) => model.includes(m));
   }
 
-  private convertTool(tool: Tool): any {
-    return {
-      type: tool.type,
-      function: {
-        name: tool.function.name,
-        description: tool.function.description,
-        parameters: tool.function.parameters,
-        strict: tool.function.strict,
-      },
-    };
-  }
-
   protected extraBodyProperties(): Record<string, any> {
     return {};
   }
@@ -276,44 +133,15 @@ class OpenAI extends BaseLLM {
     options: CompletionOptions,
     messages: ChatMessage[],
   ): ChatCompletionCreateParams {
-    const finalOptions = toChatBody(messages, options, {
+    const body = toChatBody(messages, options, {
       includeReasoningField: this.supportsReasoningField,
       includeReasoningDetailsField: this.supportsReasoningDetailsField,
     });
-
-    finalOptions.stop = options.stop?.slice(0, this.getMaxStopWords());
-
-    // OpenAI o1-preview and o1-mini or o3-mini:
-    if (this.isOSeriesOrGpt5Model(options.model)) {
-      // a) use max_completion_tokens instead of max_tokens
-      finalOptions.max_completion_tokens = options.maxTokens;
-      finalOptions.max_tokens = undefined;
-
-      // b) don't support system message
-      finalOptions.messages = formatMessageForO1OrGpt5(finalOptions.messages);
+    if (body.prediction && !this.supportsPrediction(body.model)) {
+      body.prediction = undefined;
     }
-
-    if (options.model === "o1") {
-      finalOptions.stream = false;
-    }
-
-    if (options.prediction && this.supportsPrediction(options.model)) {
-      if (finalOptions.presence_penalty) {
-        // prediction doesn't support > 0
-        finalOptions.presence_penalty = undefined;
-      }
-      if (finalOptions.frequency_penalty) {
-        // prediction doesn't support > 0
-        finalOptions.frequency_penalty = undefined;
-      }
-      finalOptions.max_completion_tokens = undefined;
-
-      finalOptions.prediction = options.prediction;
-    } else {
-      finalOptions.prediction = undefined;
-    }
-
-    return finalOptions;
+    this.applyChatModelOptions(body);
+    return body;
   }
 
   protected _convertArgsResponses(
@@ -349,7 +177,7 @@ class OpenAI extends BaseLLM {
               description: t.function.description ?? undefined,
               parameters: t.function.parameters ?? undefined,
               strict: t.function.strict ?? undefined,
-            }) as ResponsesTool,
+            } as ResponsesTool),
         );
     }
     if (options.toolChoice) {
@@ -384,12 +212,9 @@ class OpenAI extends BaseLLM {
     options: CompletionOptions,
   ): Promise<string> {
     let completion = "";
-    for await (const chunk of this._streamChat(
-      [{ role: "user", content: prompt }],
-      signal,
-      options,
-    )) {
-      completion += chunk.content;
+    // Some subclasses override _streamComplete to use a legacy endpoint.
+    for await (const text of this.promptText(prompt, signal, options)) {
+      completion += text;
     }
 
     return completion;
@@ -425,18 +250,21 @@ class OpenAI extends BaseLLM {
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<string> {
-    for await (const chunk of this._streamChat(
-      [{ role: "user", content: prompt }],
-      signal,
-      options,
-    )) {
-      yield renderChatMessage(chunk);
-    }
+    yield* this.promptText(prompt, signal, options);
   }
 
-  protected modifyChatBody(
-    body: ChatCompletionCreateParams,
-  ): ChatCompletionCreateParams {
+  private promptText(
+    prompt: string,
+    signal: AbortSignal,
+    options: CompletionOptions,
+  ) {
+    return assistantText(
+      this._streamChat([{ role: "user", content: prompt }], signal, options),
+    );
+  }
+
+  // Both the native transport and the SDK adapter apply these model rules.
+  private applyChatModelOptions(body: ChatCompletionCreateParams): void {
     body.stop = body.stop?.slice(0, this.getMaxStopWords());
 
     // OpenAI o1-preview and o1-mini or o3-mini:
@@ -465,7 +293,12 @@ class OpenAI extends BaseLLM {
       }
       body.max_completion_tokens = undefined;
     }
+  }
 
+  protected modifyChatBody(
+    body: ChatCompletionCreateParams,
+  ): ChatCompletionCreateParams {
+    this.applyChatModelOptions(body);
     if (body.tools?.length) {
       if (this.isFireworksAiModel(body.model)) {
         // fireworks.ai does not support parallel tool calls, but their api expects this to be true anyway otherwise they return an error.
@@ -490,6 +323,7 @@ class OpenAI extends BaseLLM {
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<string> {
+    signal.throwIfAborted();
     const args: any = this._convertArgs(options, []);
     args.prompt = prompt;
     args.messages = undefined;
@@ -505,7 +339,10 @@ class OpenAI extends BaseLLM {
       signal,
     });
 
-    for await (const value of streamSse(response)) {
+    for await (const value of responseEvents<{
+      choices?: { text?: string }[];
+      finish_reason?: string;
+    }>(response, signal)) {
       if (value.choices?.[0]?.text && value.finish_reason !== "eos") {
         yield value.choices[0].text;
       }
@@ -517,6 +354,7 @@ class OpenAI extends BaseLLM {
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<ChatMessage> {
+    signal.throwIfAborted();
     if (
       !isChatOnlyModel(options.model) &&
       this.supportsCompletions() &&
@@ -549,45 +387,42 @@ class OpenAI extends BaseLLM {
       signal,
     });
 
-    // Handle non-streaming response
+    signal.throwIfAborted();
+    if (response.status === 499) return;
     if (body.stream === false) {
-      if (response.status === 499) {
-        return; // Aborted by user
+      const data = await readResponseJson<ChatCompletion>(response, signal);
+      if (!data.choices?.[0]?.message) {
+        throw new PublicError("The provider returned no chat message.");
       }
-      const data = await response.json();
-      yield data.choices[0].message;
+      checkCompletionReason(data.choices[0].finish_reason);
+      for (const message of fromChatResponse(data)) {
+        signal.throwIfAborted();
+        yield message;
+      }
       return;
     }
 
-    for await (const value of streamSse(response)) {
-      const chunk = fromChatCompletionChunk(value);
-      if (chunk) {
-        yield chunk;
-      }
-    }
+    yield* chatCompletionStream(response, signal);
   }
 
-  // Minimal draft: Responses API support for select models
   protected async *_streamResponses(
     messages: ChatMessage[],
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<ChatMessage> {
+    signal.throwIfAborted();
     if (!this.isOSeriesOrGpt5Model(options.model)) {
       return;
     }
 
-    const body: any = this._convertArgsResponses(options, messages);
+    const body = this._convertArgsResponses(options, messages);
 
     // o1 does not support streaming
     if (body.model === "o1") {
       const res = await this._responses(messages, signal, options);
-      if (Array.isArray(res)) {
-        for (const m of res) {
-          if (m) yield m;
-        }
-      } else if (res) {
-        yield res;
+      for (const message of Array.isArray(res) ? res : [res]) {
+        signal.throwIfAborted();
+        yield message;
       }
       return;
     }
@@ -603,32 +438,26 @@ class OpenAI extends BaseLLM {
       signal,
     });
 
-    let receivedTerminalEvent = false;
-    for await (const evt of streamSse(response)) {
+    for await (const evt of responseEvents<ResponseStreamEvent>(
+      response,
+      signal,
+    )) {
       const msg = fromResponsesChunk(evt);
-      if (Array.isArray(msg)) {
-        for (const m of msg) {
-          if (m) yield m;
-        }
-      } else if (msg) {
-        yield msg;
+      if (msg) yield* Array.isArray(msg) ? msg : [msg];
+      if (evt.type === "response.failed") {
+        throw new Error(
+          `Responses API failed: ${
+            evt.response?.error?.message || "unknown error"
+          }`,
+        );
       }
       if (
         evt.type === "response.completed" ||
-        evt.type === "response.incomplete" ||
-        evt.type === "response.failed"
-      ) {
-        receivedTerminalEvent = true;
-      }
-      if (evt.type === "response.failed") {
-        throw new Error(
-          `Responses API failed: ${evt.response?.error?.message || "unknown error"}`,
-        );
-      }
+        evt.type === "response.incomplete"
+      )
+        return;
     }
-    if (!receivedTerminalEvent && !signal.aborted) {
-      throw new Error("Responses API stream ended before a terminal event.");
-    }
+    throw new Error("Responses API stream ended before a terminal event.");
   }
 
   protected async _responses(
@@ -636,12 +465,12 @@ class OpenAI extends BaseLLM {
     signal: AbortSignal,
     options: CompletionOptions,
   ): Promise<ChatMessage | ChatMessage[]> {
+    signal.throwIfAborted();
     if (!this.isOSeriesOrGpt5Model(options.model)) {
-      // Minimal draft: only handle supported models for now
       return { role: "assistant", content: "" };
     }
 
-    const body: any = this._convertArgsResponses(options, messages);
+    const body = this._convertArgsResponses(options, messages);
 
     const response = await this.fetch(this._getEndpoint("responses"), {
       method: "POST",
@@ -654,11 +483,22 @@ class OpenAI extends BaseLLM {
       signal,
     });
 
-    if ((response as any).status === 499) {
+    signal.throwIfAborted();
+    if (response.status === 499) {
       return { role: "assistant", content: "" };
     }
 
-    const data: any = await response.json().catch(() => ({}));
+    const data = await readResponseJson<OpenAIResponse>(response, signal);
+    if (data.status === "failed" || data.status === "cancelled") {
+      throw new PublicError("The provider did not complete the response.");
+    }
+    if (
+      !data.status &&
+      !Array.isArray(data.output) &&
+      typeof data.output_text !== "string"
+    ) {
+      throw new PublicError("The provider returned no response items.");
+    }
     const msg = fromResponsesChunk(data);
     if (msg) return msg;
     return { role: "assistant", content: "" };
@@ -694,8 +534,11 @@ class OpenAI extends BaseLLM {
       },
       signal,
     });
-    for await (const chunk of streamSse(resp)) {
-      yield chunk.choices[0].delta.content;
+    for await (const chunk of responseEvents<{
+      choices?: { delta?: { content?: string } }[];
+    }>(resp, signal)) {
+      const text = chunk.choices?.[0]?.delta?.content;
+      if (text) yield text;
     }
   }
 

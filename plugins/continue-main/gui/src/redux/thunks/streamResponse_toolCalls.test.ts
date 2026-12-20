@@ -3,7 +3,10 @@ import { AssistantChatMessage, InputModifiers, PromptLog } from "core";
 import { describe, expect, it, vi } from "vitest";
 import { createMockStore } from "../../util/test/mockStore";
 import { streamResponseThunk } from "./streamResponse";
-import { stabilizeSymbolUpdateActionOrder } from "./streamResponseTestUtils";
+import {
+  getRootStateWithXynapse,
+  stabilizeSymbolUpdateActionOrder,
+} from "./streamResponseTestUtils";
 
 // Mock system message construction to keep test readable
 vi.mock("../util/getBaseSystemMessage", () => ({
@@ -40,7 +43,6 @@ import posthog from "posthog-js";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
 import { MockIdeMessenger } from "../../context/MockIdeMessenger";
 import { RootState } from "../store";
-import { getRootStateWithXynapse } from "./streamResponse.test";
 
 const grepTool = serializeTool(grepSearchTool);
 const grepName = grepTool.function.name;

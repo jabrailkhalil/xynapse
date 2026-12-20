@@ -58,6 +58,7 @@ export async function resolveEditorContent({
     selectedCode,
     slashCommandName,
     promptBlockContent,
+    plannerTask,
   } = processEditorContent(editorState);
 
   const {
@@ -71,6 +72,7 @@ export async function resolveEditorContent({
     availableSlashCommands,
     selectedCode,
     promptBlockContent,
+    plannerTask,
   );
 
   const contextRequests = [...editorContextRequests, ...slashContextRequests];
@@ -127,11 +129,21 @@ async function gatherContextItems({
   selectedCode: RangeInFile[];
   getState: () => RootState;
 }): Promise<ContextItemWithId[]> {
-  const defaultRequests: GetContextRequest[] = defaultContextProviders.map(
-    (def) => ({
-      provider: def.name,
-      query: def.query,
-    }),
+  const defaultRequests: GetContextRequest[] = defaultContextProviders.flatMap(
+    (def: DefaultContextProvider | string) => {
+      const provider = typeof def === "string" ? def : def.name;
+      // Older profiles use "activeFile" as a switch for the automatic
+      // currentFile request below. Explicit mentions are always preserved.
+      if (
+        provider === "activeFile" ||
+        (provider === "currentFile" && modifiers.noContext)
+      ) {
+        return [];
+      }
+      return [
+        { provider, query: typeof def === "string" ? undefined : def.query },
+      ];
+    },
   );
   const withDefaults = [...contextRequests, ...defaultRequests];
   const deduplicatedInputs = withDefaults.reduce<GetContextRequest[]>(
@@ -181,7 +193,7 @@ async function gatherContextItems({
     }
   }
 
-  // noContext modifier adds currently open file if it's not already present
+  // Include the current file once when requested by the user.
   if (
     !modifiers.noContext &&
     !deduplicatedInputs.some((item) => item.provider === "currentFile")
@@ -199,11 +211,10 @@ async function gatherContextItems({
     if (currentFileResponse.status === "success") {
       const currentFile = currentFileResponse.content[0];
       if (currentFile?.uri?.value) {
-        currentFile.id = {
-          providerTitle: "file",
-          itemId: currentFile.uri.value,
-        };
-        contextItems.unshift(currentFile);
+        contextItems.unshift({
+          ...currentFile,
+          id: { providerTitle: "file", itemId: currentFile.uri.value },
+        });
       }
     }
   }
