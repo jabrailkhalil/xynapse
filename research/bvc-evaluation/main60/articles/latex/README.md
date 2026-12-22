@@ -1,46 +1,29 @@
-# LaTeX-версия трёх статей BVC
+# BVC paper sources
 
-В каталоге находятся самостоятельные LaTeX-исходники трёх статей,
-единая библиография и графики, построенные непосредственно из JSON/JSONL
-эксперимента.
+[Paper index](../README.md) · [PDFs](./output/pdf) · [Figures](./figures) · [Bibliography](./references.bib)
 
-Проект Xynapse: <https://github.com/jabrailkhalil/xynapse>.
+The three manuscripts use the same primary matrix of 240 runs. This directory contains their LaTeX source, 18 vector figures, [derived metrics](./derived/derived_metrics.json) and [LaTeX macros](./derived/metrics.tex).
 
-## Сборка
+## Typeset an existing paper
+
+Run LuaLaTeX and Biber from this directory. The [preamble](./preamble.tex) references fonts under `C:/Windows/Fonts/`. Adjust the font paths on other systems.
 
 ```powershell
-$python = 'C:\Users\Home-PC\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
-& $python .\build_latex_articles.py
+$paper = "01_adaptive_budget_bvc"
+lualatex "$paper.tex"
+biber $paper
+lualatex "$paper.tex"
+lualatex "$paper.tex"
 ```
 
-Скрипт:
+## Recalculate the figures
 
-1. повторно рассчитывает производные метрики;
-2. создаёт 18 векторных PDF-графиков;
-3. собирает каждый документ LuaLaTeX + Biber;
-4. проверяет отсутствие неопределённых ссылок, overfull-блоков и повреждённых
-   Unicode-символов;
-5. сохраняет финальные документы в `output/pdf/`.
+The [full build](./build_latex_articles.py) invokes the [analysis script](./generate_analysis_assets.py), creates the figures, typesets the three papers and checks references, layout and Unicode. It writes the resulting documents to `output/pdf/`.
 
-## Источники данных
+The full build requires the original evaluation data described in the [supplement inventory](./SUPPLEMENT_README.md). This checkout includes the derived results only. The original build used the following input paths relative to this directory.
 
-- `../../results/main60-primary-v1/evaluated.jsonl`
-- `../../results/main60-primary-v1/analysis.json`
+- `../../results/main60-primary-v1/evaluated.jsonl` and `analysis.json`
 - `../../results/main60-stochasticity-audit-v1/evaluated.jsonl`
 - `../../results/main60-vibe-v1/evaluated.jsonl`
 - `../../results/robustness-analysis-v1.json`
 - `../../data/selection_summary.json`
-
-Производные значения сохраняются в `derived/derived_metrics.json`, а
-LaTeX-макросы с ключевыми числами — в `derived/metrics.tex`.
-
-## Готовые артефакты
-
-- `output/pdf/` — три финальных PDF (15, 16 и 14 страниц);
-- `output/bvc_latex_articles_package.zip` — LaTeX, библиография, метрики,
-  графики и PDF;
-- `output/bvc_reproducibility_supplement.zip` — JSONL/JSON, протоколы,
-  integrity-отчёты, скрипты, статьи и `SHA256SUMS.txt`.
-
-Три статьи используют одну основную матрицу 240 запусков и не являются
-независимыми репликациями; различаются их исследовательские вопросы.

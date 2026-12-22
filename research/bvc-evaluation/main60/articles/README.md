@@ -1,53 +1,13 @@
-# Статьи по результатам BVC Main60
+# BVC studies · 60 programming tasks
 
-Три рукописи сформированы после завершения всех экспериментальных серий.
-Основная актуальная редакция находится в каталоге `latex/`: для каждой статьи
-сохранены LaTeX-исходник, векторные графики и готовый PDF. Ранние Markdown и
-Microsoft Word версии оставлены как архив предыдущей редакции.
+These three papers extend the Xynapse architecture and planning work in Dzhabrail Khalilov’s 2026 thesis at HSE University. The papers share **one dataset** of 60 tasks and four methods. The evaluation includes 240 primary runs, 90 repeats and 45 conversational prompts.
 
-LaTeX/PDF:
+| Research question | Paper in Russian | Source |
+| --- | --- | --- |
+| When should a planner spend more calls on critique? | [Adaptive budgeting](./latex/output/pdf/01_adaptive_budget_bvc.pdf) | [LaTeX](./latex/01_adaptive_budget_bvc.tex) |
+| How can another researcher audit the 375 evaluated runs? | [Reproducible evaluation](./latex/output/pdf/02_reproducible_evaluation_bvc.pdf) | [LaTeX](./latex/02_reproducible_evaluation_bvc.tex) |
+| How does planning interact with conversational prompts? | [Upfront planning](./latex/output/pdf/03_upfront_bvc_vibecoding.pdf) | [LaTeX](./latex/03_upfront_bvc_vibecoding.tex) |
 
-1. `latex/01_adaptive_budget_bvc.tex` /
-   `latex/output/pdf/01_adaptive_budget_bvc.pdf` — адаптивное распределение
-   бюджета, формулы gate и подробный расчёт эффективности.
-2. `latex/02_reproducible_evaluation_bvc.tex` /
-   `latex/output/pdf/02_reproducible_evaluation_bvc.pdf` — воспроизводимый
-   экспериментальный контур, статистика и аудит 375 официальных результатов.
-3. `latex/03_upfront_bvc_vibecoding.tex` /
-   `latex/output/pdf/03_upfront_bvc_vibecoding.pdf` — upfront-планирование,
-   vibe-язык, повторяемость и положительный описательный сигнал относительно
-   direct.
+The adaptive planner used 22.2% fewer tokens than its fixed full-council baseline in this study. The primary comparison against a single structured plan did not establish higher task success.
 
-Предыдущая редакция:
-
-1. `01_adaptive_budget_bvc.md` / `01_adaptive_budget_bvc.docx` — адаптивное
-   распределение бюджета и экономия относительно фиксированного совета.
-2. `02_reproducible_evaluation_bvc.md` /
-   `02_reproducible_evaluation_bvc.docx` — воспроизводимый экспериментальный
-   контур и аудит 375 официально оценённых результатов.
-3. `03_upfront_bvc_vibecoding.md` / `03_upfront_bvc_vibecoding.docx` —
-   upfront-планирование, vibe-язык и положительный описательный сигнал
-   относительно direct.
-
-В каждой статье числовые утверждения согласованы с
-`FINAL_EXPERIMENT_REPORT.md` и машиночитаемыми результатами. Положительная
-редакционная подача не превращает описательное различие качества в
-статистически подтверждённый эффект.
-
-Все три статьи прямо связаны с ВКР Халилова Д. Э. «Интеллектуальная среда
-разработки с интегрированным AI-ассистентом для российского рынка» (НИУ ВШЭ,
-2026): во введениях стоят внутритекстовые ссылки, а полная запись включена в
-списки литературы. Статьи позиционируются как экспериментальное продолжение
-описанных в ВКР архитектуры Xynapse IDE и модели BVC.
-
-Открытый репозиторий программного проекта Xynapse:
-<https://github.com/jabrailkhalil/xynapse>.
-
-DOCX-файлы собраны скриптом `build_articles_docx.py` и проверены постраничным
-рендерингом через Microsoft Word: 7, 8 и 8 страниц соответственно. Итоговый
-аудит доступности не выявил замечаний высокой или средней серьёзности.
-
-LaTeX-версии собираются скриптом `latex/build_latex_articles.py`. Все числа и
-15 векторных графиков пересоздаются из JSON/JSONL эксперимента. Финальные PDF
-занимают 15, 16 и 14 страниц; после последней сборки все 45 страниц
-отрендерены в PNG и визуально проверены.
+[Results and scope](./latex/SUPPLEMENT_README.md) · [Figures and build notes](./latex/README.md) · [Separate 1.1.4 voting study](../../../../docs/BVC.md)

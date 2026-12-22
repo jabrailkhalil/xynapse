@@ -1,49 +1,49 @@
 # Changelog
 
-Все заметные изменения Xynapse документируются в этом файле.
+[Downloads](./README.md#download) · [All releases](https://github.com/jabrailkhalil/xynapse/releases)
 
-## 1.108.0 — 2026-09-05
+## Assistant 1.1.4 · Preview
 
-Первый публично проверяемый выпуск Xynapse IDE на базе Code OSS 1.108.0.
+20 December 2026 · [Release](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2) · [BVC 0.2.0-rc.2](./docs/BVC.md)
 
-### Добавлено
+- Plan a task as a dependency map. Edit a step, define a check and compare up to four designs.
+- Stop voting once the remaining comparisons cannot change the result. The default limit for four options is now 12, up from 8.
+- Inspect the votes, review the winning design and move the plan into a chat draft. Save the map as JSON to resume later.
+- Replay two models’ decisions on 16 design tasks without an API key.
+- Reset stale votes after a model or profile change. Preserve the original plan for review if a revision proposes a different design.
 
-- Xynapse Assistant с ядром BVC 0.1.0 из закреплённого Windows x64 VSIX;
-- встроенный Xynapse Assistant с режимами Chat, Plan, Agent и Full;
-- Council/BVC-процесс для планирования, независимого анализа и взаимной
-  критики решений;
-- стартовая конфигурация десяти актуальных моделей Yandex AI Studio;
-- локальные профили Xynapse и безопасное резервное копирование профиля при
-  первом запуске portable-версии;
-- воспроизводимая Windows x64 сборка и проверка путей перед очисткой временных
-  каталогов;
-- исполняемые тесты протокола расширения, режимов инструментов и шаблона
-  первичной настройки.
+The standalone VSIX and portable preview include the planner. The original IDE installer is unchanged.
 
-### Исправлено
+## BVC for n8n 0.1.0
 
-- исключена подмена встроенного Assistant устаревшей копией из кэша сборки;
-- обработка tool calls для Yandex OpenAI-compatible API и Anthropic Claude;
-- маршрутизация команд между расширением и webview;
-- ограничения инструментов для разных режимов работы;
-- сборка GUI, расширения и зависимостей из чистого дерева исходников;
-- устаревшие домены и ссылки в runtime-коде;
-- экранирование аргументов для Git stash и проверка путей перед удалением
-  каталогов в portable-скриптах;
-- хранение только имён credential-файлов в `account.json` с автоматической
-  миграцией старого формата без дублирования секретов;
-- обновление Electron до исправленного patch-релиза 39.8.10 и прямых runtime-
-  зависимостей Code OSS до версий без известных production-audit уязвимостей;
-- отключение телеметрии по умолчанию.
-- исключение несовместимого вызова Electron `setPath('appUpdate')` в режиме
-  обновлений через GitHub;
-- корректные сведения об издателе и исходном имени Windows EXE;
-- типизация пустых списков расширений в сборочных скриптах;
-- сохранение нативных модулей готовой Electron-сборки при упаковке portable;
-- проверка релизных файлов на локальные ключи без вывода значений секретов.
+7 September 2026 · [Workflow and setup](https://github.com/jabrailkhalil/xynapse/releases/tag/n8n-bvc-v0.1.0)
 
-### Проверка
+Run a BVC planning workflow in n8n using the published template.
 
-Точные команды, результаты и ограничения выпуска приведены в
-[`RELEASE-VERIFICATION.md`](RELEASE-VERIFICATION.md). Старый синтетический
-перечень «1000 тестов» больше не используется как свидетельство качества.
+## Assistant 1.0.1
+
+6 September 2026 · [Release](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.0.1-bvc.0.1.1) · [Verification](./docs/ASSISTANT-1.0.1.md)
+
+- Improved Yandex Cloud setup and provider error handling.
+- Preserved reasoning history across native tool calls.
+- Updated BVC to 0.1.1. Incomplete, cancelled and truncated responses cannot become final plans.
+
+## Xynapse IDE 1.108.0
+
+5 September 2026 · [Desktop release](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.0) · [Assistant 1.0.0](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.0.0-bvc.0.1.0) · [Verification](./RELEASE-VERIFICATION.md)
+
+### Added
+
+- Windows x64 installer and portable builds based on Code - OSS 1.108.0.
+- A pinned Assistant VSIX with BVC 0.1.0, Council discussions and Chat, Plan, Agent and Full modes.
+- Starter configuration for ten Yandex AI Studio models, local profiles and backup on first portable launch.
+- Tests for the extension protocol, tool permissions and onboarding template.
+
+### Fixed
+
+- Prevented the build cache from replacing the bundled extension. Preserved native Electron modules in portable packages.
+- Corrected tool calls for Yandex and Anthropic, command routing between the extension and webview, and mode-specific tool permissions.
+- Fixed clean builds of the GUI, extension and dependencies. Corrected empty extension list types, stale runtime links and Windows executable metadata.
+- Quoted Git stash arguments and validated paths before portable cleanup.
+- Migrated `account.json` to store credential filenames without duplicating secrets. Added release scans that omit secret values.
+- Updated Electron to 39.8.10 and refreshed direct runtime dependencies. Disabled telemetry by default and removed an incompatible `setPath('appUpdate')` call in the GitHub update flow.

@@ -1,100 +1,71 @@
-# Проверка выпуска Xynapse 1.108.0
+# Xynapse IDE 1.108.0 verification
 
-Этот документ отделяет наблюдаемые результаты от рекламного описания. Все
-числа ниже должны происходить из вывода исполняемых команд, а не из ручного
-перечня утверждений.
+[Desktop release](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.0) · [Checksums](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/SHA256SUMS.txt) · [Original report](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/RELEASE-VERIFICATION.md)
 
-## Среда
+This report covers the September 2026 Windows x64 release. For later builds, see [Assistant 1.0.1](./docs/ASSISTANT-1.0.1.md) or the [1.1.4 preview QA report](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/QA-1.1.4.json).
 
-- ОС: Windows x64
-- Code OSS: 1.108.0
-- Electron: 39.8.10
-- Node.js для Code OSS: 22.21.1
-- Node.js для Xynapse Assistant: 20.19.0
-- проверки исходников: 2026-08-16 и 2026-09-03
-- проверка установки и завершение подготовки: 2026-09-05
+## Environment
 
-## Итог
+| Component | Version |
+| --- | --- |
+| Code - OSS | 1.108.0 |
+| Electron | 39.8.10 |
+| Node.js for Code - OSS | 22.21.1 |
+| Node.js for Assistant | 20.19.0 |
+| Bundled Assistant / BVC | 1.0.0 / 0.1.0 |
+
+## Results
 
 <!-- VERIFIED_RESULTS_START -->
 
-| Проверка | Наблюдаемый результат | Дата |
-|---|---|---|
-| Assistant core / Vitest | 1655 passed, 16 skipped, 1 TODO | 16 августа |
-| Assistant core / Jest | 796 passed, 114 skipped | 16 августа |
-| Assistant GUI / Vitest | 417 passed | 16 августа |
-| Assistant extension / Vitest | 94 passed | 16 августа |
-| Code OSS / Node | 6175 passed, 120 pending | 16 августа |
-| Code OSS / production Chromium | 13697 passed, 106 pending | 16 августа |
-| Code OSS / Firefox, дополнительная проверка | 13685 passed, 108 pending, 3 failed | 16 августа |
-| Production TypeScript compilation | 4727 файлов, 0 ошибок | 16 августа |
-| TypeScript, Monaco, API declarations, layers, class fields, tsec, ESLint, Stylelint, hygiene | 9 проверок завершились успешно | 3 сентября |
-| TypeScript исходников и TypeScript сборочных скриптов | 0 ошибок; исправлены типы пустых списков расширений | 5 сентября |
-| Тесты сборочных скриптов | 131 passed, включая упаковку закреплённого VSIX | 5 сентября |
-| ESLint Code OSS | код завершения 0 | 5 сентября |
-| SQLite внутри распакованного VSIX | CREATE / INSERT / SELECT, корректный результат | 3 сентября |
-| Нативные модули VSIX | Rust CLI, ONNX и LanceDB загружаются | 3 сентября |
-| Установка Windows User Setup в отдельный каталог | код завершения 0 | 5 сентября |
-| Запуск установленного приложения с отдельным профилем | 8 процессов, 16 журналов, 0 fatal/uncaught, 0 ошибок extension host | 5 сентября |
-| Удаление тестовой установки | код завершения 0, приложение удалено | 5 сентября |
+| Check | Observed result | Date in 2026 |
+| --- | --- | --- |
+| Assistant core / Vitest | 1,655 passed, 16 skipped, 1 TODO | 16 Aug |
+| Assistant core / Jest | 796 passed, 114 skipped | 16 Aug |
+| Assistant GUI / Vitest | 417 passed | 16 Aug |
+| Assistant extension / Vitest | 94 passed | 16 Aug |
+| Code - OSS / Node | 6,175 passed, 120 pending | 16 Aug |
+| Code - OSS / production Chromium | 13,697 passed, 106 pending | 16 Aug |
+| Code - OSS / Firefox, additional run | 13,685 passed, 108 pending, **3 failed** | 16 Aug |
+| Production TypeScript compilation | 4,727 files, 0 errors | 16 Aug |
+| TypeScript, Monaco, API declarations, layers, class fields, tsec, ESLint, Stylelint, hygiene | 9 checks passed | 3 Sep |
+| SQLite in the extracted VSIX | CREATE, INSERT and SELECT returned the expected result | 3 Sep |
+| Native modules in the VSIX | Rust CLI, ONNX and LanceDB loaded | 3 Sep |
+| Source and build script TypeScript | 0 errors after correcting empty extension list types | 5 Sep |
+| Build scripts | 131 passed, including packaging the pinned VSIX | 5 Sep |
+| Code - OSS ESLint | Exit code 0 | 5 Sep |
+| Windows User Setup in a separate directory | Exit code 0 | 5 Sep |
+| Installed application with isolated profile | 8 processes, 16 logs, no fatal, uncaught or extension host errors | 5 Sep |
+| Uninstall | Exit code 0, application removed | 5 Sep |
 
-Числа ранних прогонов восстановлены из фактических выводов команд сохранённой
-сессии. Они не выдаются за повторный полный прогон 5 сентября. Последующие
-изменения относятся к упаковке, метаданным издателя, типам сборщика и проверке
-секретов; соответствующие проверки повторены отдельно.
+The August figures come from saved test output. September checks covered changes to packaging, publisher metadata, build types and secret scanning. Only the affected checks were repeated.
 
-Три ошибки Firefox находятся в `DefaultSettings` и связаны с порядком
-локализованных названий. Этот дополнительный набор не считается прошедшим.
-Завершённого результата WebKit в сохранённой сессии нет; он не включён в
-положительные результаты. Целевая платформа данного выпуска — Windows x64
-с Electron/Chromium.
+All three Firefox failures concerned the order of localized names in `DefaultSettings`. The saved session had no completed WebKit result. The target runtime was Electron with Chromium on Windows x64.
 
-## Защита данных при выпуске
+## Release data handling
 
-- Публичный portable собирается с пустым `data/`, без переноса локального
-  профиля, истории чатов, ключей и `environment.env`.
-- Установщик проверяется в отдельном каталоге; запуск использует отдельные
-  `--user-data-dir`, `--extensions-dir` и `XYNAPSE_GLOBAL_DIR`.
-- `scripts/verify-release-secrets.py` проверяет исходники и распакованные
-  артефакты. Локальные ключи сравниваются только в памяти, включая UTF-8,
-  UTF-16LE и Base64; в отчёт попадают только пути и категории совпадений.
-- ZIP и VSIX проверяются после декомпрессии. Сжатый установщик дополнительно
-  проверяется по установленным файлам.
-- Portable использует нативные модули готовой Electron-сборки без замены
-  копиями из среды разработки. Файлы установленной и portable-версии
-  сверяются с исходной desktop-сборкой по SHA-256.
-- Одно точное содержимое заведомо невалидного PEM-макета в SSL-тесте отмечено
-  SHA-256 исключением. Изменённый макет и совпадение с настоящим локальным
-  ключом по-прежнему останавливают проверку.
-- Проверка сканера: обнаружение контрольного значения в трёх кодировках,
-  безопасный шаблон и значение внутри VSIX — 5 проверок прошли.
-
-Отчёты сканирования не содержат самих ключей. Такая проверка снижает риск
-утечки, но не заявляется как доказательство отсутствия любого мыслимого
-формата секрета.
+- The public portable archive starts with an empty `data/` directory. Local profiles, chat history, keys and `environment.env` stay out of the archive.
+- Setup runs in a separate directory. Launch tests isolate `--user-data-dir`, `--extensions-dir` and `XYNAPSE_GLOBAL_DIR`.
+- The [release scanner](./scripts/verify-release-secrets.py) checks source and extracted artifacts. It compares local keys in memory as UTF-8, UTF-16LE and Base64. Reports contain paths and match categories only.
+- ZIP and VSIX files are checked after decompression. The installer is also checked after installation.
+- Portable packaging retains native modules from the Electron build. SHA-256 comparisons cover installed and portable files against the desktop build.
+- One known invalid PEM fixture in an SSL test has an exact SHA-256 exception. Changing it or matching a real local key still fails the check.
+- Five scanner checks passed, covering a control value in three encodings, a safe template and a value inside a VSIX. The scan cannot rule out every possible secret format.
 
 <!-- VERIFIED_RESULTS_END -->
 
-## Границы утверждений
+## Scope
 
-- Успех API-проверки означает совместимость проверенного запроса с моделью на
-  дату теста; он не гарантирует постоянную доступность внешнего сервиса.
-- Проект не заявляет, что исходный текстовый перечень из 1000 пунктов был 1000
-  независимыми автоматизированными тестами. Для релиза учитываются только
-  результаты реальных тестовых раннеров.
-- Отдельное исследование Council/BVC измеряет наблюдавшиеся эффекты на
-  исследованной выборке и не доказывает универсальное улучшение для любой
-  задачи или модели.
-- Windows-артефакты выпускаются без заявления о подписи Authenticode, если
-  проверка подписи не подтвердит обратное.
+API checks cover the tested request and date. Provider availability can change. Research on Council and BVC describes its own sample. Only executable test results count toward the release checks. The [archived checklist](./TEST-REPORT-500.md) is excluded.
 
-## Воспроизведение
+## Reproduce the checks
 
-Команды запускаются из корня репозитория, если рядом не указана другая рабочая
-директория.
+Use the [1.108.0 source](https://github.com/jabrailkhalil/xynapse/tree/v1.108.0) for this historical build. Start each block in the repository root. Consult the corresponding `package.json` when running checks on a different revision.
+
+### Code - OSS and packaging
 
 ```powershell
-# Code OSS (Node 22.21.1)
+# Node.js 22.21.1
 Set-Location vscode
 npm ci --legacy-peer-deps
 npm run gulp compile-build-without-mangling
@@ -107,15 +78,15 @@ npm run hygiene
 npm run test-node
 npm run test-browser-no-install
 
-# Сборочные скрипты
-cd build
+Set-Location build
 npm run typecheck
 npm test
 ```
 
-Команды Assistant выполняются с Node.js 20.19.0 в соответствующих пакетах:
+### Assistant
 
 ```powershell
+# Node.js 20.19.0
 Set-Location plugins/continue-main/core
 npm run vitest
 npm test
@@ -136,54 +107,24 @@ npm run lint
 npm run esbuild
 ```
 
-Точные имена скриптов и итоговые команды в опубликованной версии сверяются с
-`package.json`; этот раздел обновляется, если пакет использует другое имя.
+## Bundled Assistant
 
-## Проверка опубликованных файлов
+For the September 5 release, the Windows packager resolves the VSIX path in `vscode/build/xynapse-assistant.json` from the repository root. `XYNAPSE_ASSISTANT_VSIX` can override the path. The file must match the pinned SHA-256 digest. Missing or modified packages stop the build without falling back to the cache.
 
-### Встроенный Assistant с BVC 0.1.0
+- [Original VSIX](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.0.0-bvc.0.1.0/xynapse-assistant-bvc-0.1.0-win32-x64.vsix)
+- Local path at release time — `artifacts/bvc-0.1.0-20260905/xynapse-assistant-bvc-0.1.0-win32-x64.vsix`
+- SHA-256 — `e3f4698ca2a6459e29e94e11b5d132eac8c835ef903574cf88d8427a6e831360`
 
-Windows x64 упаковщик читает закреплённый VSIX из
-`vscode/build/xynapse-assistant.json`. Относительный путь разрешается от корня
-репозитория; другой путь можно передать через `XYNAPSE_ASSISTANT_VSIX`.
-SHA-256 всё равно должен совпадать с закреплённым значением. Отсутствующий или
-изменённый пакет останавливает сборку; возврата к кэшу нет.
+The VSIX is distributed separately from Git. The standalone SDK tarball cannot replace it. The [current build instructions](./docs/BUILD.md) describe the newer pin on `master`.
 
-Содержимое `extension/` переносится без пересборки и изменения байтов в
-`resources/app/extensions/xynapse-assistant`. Копия этого расширения из
-`.build/extensions` исключается целиком. Общие фильтры исходных карт и
-минификация JSON к переданному пакету не применяются. Проверяются все файлы,
-а не только версия расширения 1.0.0, общая для старого и нового VSIX.
-Перезапись Windows-метаданных нативных модулей также исключает этот каталог:
-байты `.node`-файлов остаются такими же, как в переданном пакете.
+The packager copies `extension/` byte for byte to `resources/app/extensions/xynapse-assistant` and excludes the copy from `.build/extensions`. Source map filtering, JSON minification and Windows metadata rewriting skip this payload, including native `.node` files. Both builds used the same extension version string, so the checks compared all 405 files and verified the active extension path.
 
-Переданный пакет:
-`artifacts/bvc-0.1.0-20260905/xynapse-assistant-bvc-0.1.0-win32-x64.vsix`.
-Его SHA-256 — `e3f4698ca2a6459e29e94e11b5d132eac8c835ef903574cf88d8427a6e831360`.
-Архив не хранится в Git; для воспроизведения требуется этот локальный файл
-либо идентичный опубликованный артефакт. Отдельный `xynapse-bvc-0.1.0.tgz`
-не заменяет расширение.
+The September 5 BVC integration report recorded 103 passing tests across 43 core tests, 59 provider, policy and integration tests, and one Jest test with 24 assertions. No new paid-model evaluation was included. Packaging checks repeated the type and build tests and compared the full VSIX to both the installed IDE and the extracted portable build.
 
-По handoff интеграции BVC от 5 сентября выполнены 103 теста: 43 теста ядра,
-59 тестов провайдеров/политики/интеграции и 1 Jest-тест с 24 утверждениями.
-Этот результат не обозначает новый прогон на платных моделях. В рамках
-упаковки повторяются проверки типов и тесты сборщика, затем сверка полного
-VSIX с установленной IDE и распакованным portable, включая путь реально
-активированного расширения.
+## Published files
 
-### Артефакты IDE
+The [desktop release](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.0) provides `XynapseSetup-x64-1.108.0.exe`, `Xynapse-portable-win32-x64-1.108.0.zip`, the manifest, verification report and `SHA256SUMS.txt`. The [Assistant release](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.0.0-bvc.0.1.0) supplies the standalone extension separately.
 
-Имена файлов согласованы с GitHub updater в `vscode/product.json`:
+The Windows executables are unsigned. Authenticode reports `NotSigned`. The builder records the source commit in `resources/app/product.json`. The updater uses the filenames configured in `vscode/product.json`. Testing User Setup as an administrator did not verify GitHub updates.
 
-- `XynapseSetup-x64-1.108.0.exe`
-- `Xynapse-portable-win32-x64-1.108.0.zip`
-- `xynapse-assistant-win32-x64-1.0.0.vsix`
-- `SHA256SUMS.txt`
-
-Версия standalone-расширения — 1.0.0; версия IDE — 1.108.0. Проверка подписи
-должна показывать `NotSigned`: сертификат подписи кода не используется.
-Хеш исходного коммита записывается сборщиком в `resources/app/product.json`.
-
-Локальная готовность не означает публикацию. Публикация считается проверенной
-только после повторного скачивания файлов с GitHub и совпадения SHA-256 с
-`SHA256SUMS.txt`; факт наличия локальных файлов не подменяет эту проверку.
+Verification required downloading the published files again and comparing SHA-256 hashes against the corresponding release checksums. The September release checks covered eight assets across the two releases.

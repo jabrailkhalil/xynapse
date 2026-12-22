@@ -1,408 +1,112 @@
-# Xynapse IDE — Документация
+# Xynapse guide
 
-Xynapse IDE — десктопная среда разработки на базе Electron с интегрированным AI-ассистентом **Xynapse Assistant**.
+[Downloads](../README.md#download) · [Models](#models) · [Planning](#planning) · [Shortcuts](#shortcuts) · [Troubleshooting](#troubleshooting) · [Build](./BUILD.md)
 
----
+## Install
 
-## Содержание
+Choose one package for Windows x64.
 
-- [Установка и запуск](#установка-и-запуск)
-- [Настройка моделей](#настройка-моделей)
-- [Роли моделей](#роли-моделей)
-- [Конфигурация config.yaml](#конфигурация-configyaml)
-- [Контекстные провайдеры](#контекстные-провайдеры)
-- [Слеш-команды](#слеш-команды)
-- [Режимы работы](#режимы-работы)
-- [Горячие клавиши](#горячие-клавиши)
-- [Индексация кодовой базы](#индексация-кодовой-базы)
-- [Настройки ассистента](#настройки-ассистента)
-- [Council — мультиагентное обсуждение](#council--мультиагентное-обсуждение)
-- [Устранение неполадок](#устранение-неполадок)
+- **Already using VS Code?** Download the [Assistant 1.1.4 preview](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/xynapse-assistant-1.1.4-bvc.0.2.0-rc.2-win32-x64.vsix). Press `Ctrl+Shift+X`, open the **…** menu, choose **Install from VSIX…** and reload the window. The preview targets desktop VS Code 1.108 or later.
+- **Trying the full workspace?** Extract [Xynapse Portable with Assistant 1.1.4](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/Xynapse-portable-win32-x64-1.108.0-assistant-1.1.4-bvc.0.2.0-rc.2.zip) to a new writable folder. Run `Xynapse.exe` beside the `data` directory.
+- **Need the original desktop release?** The [IDE installer](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/XynapseSetup-x64-1.108.0.exe) and [original portable ZIP](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/Xynapse-portable-win32-x64-1.108.0.zip) include Assistant 1.0.0. The [1.0.1 extension](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.0.1-bvc.0.1.1/xynapse-assistant-1.0.1-win32-x64.vsix) is a separate update.
 
----
+The Windows packages are unsigned. The desktop builds use [Electron 39, now out of support](https://releases.electronjs.org/release/v39.8.10). Use an updated editor with the VSIX for daily work. For checksums, choose the [preview](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/SHA256SUMS.txt), [desktop release](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/SHA256SUMS.txt) or [1.0.1 update](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.0.1-bvc.0.1.1/SHA256SUMS.txt).
 
-## Установка и запуск
+## Models
 
-### Требования
+Open a project, then open Xynapse Assistant. In **Models**, choose a provider and assign a **Chat** model. Select a separate **Edit** model if you prefer. Ask a small question about a selected function before enabling tools.
 
-- **Node.js** 20.19.0+ (LTS)
-- **Python** 3.10+ (для сборочных скриптов VS Code)
-- **Windows 10/11** (основная платформа), Linux и macOS поддерживаются
+For Yandex Cloud, the preview can import models using an API key and a folder ID. Set `YANDEX_API_KEY` and `YANDEX_FOLDER_ID` in the environment that starts the editor. Restart the editor after changing them. In the model form, use the literal reference `$YANDEX_API_KEY` and supply your folder ID. Pasting a raw key can store it in plain text in your local profile.
 
-### Запуск из исходников
+<details>
+<summary><strong>Configure a local profile with YAML</strong></summary>
 
-```bash
-cd vscode
-npm install
-npm run compile
-./scripts/code.bat       # Windows
-./scripts/code.sh        # macOS/Linux
-```
-
-### Сборка релиза
-
-```bash
-cd vscode
-npm run gulp vscode-win32-x64   # Сборка для Windows x64 → .build/
-```
-
----
-
-## Настройка моделей
-
-Все модели настраиваются в файле `~/.xynapse/config.yaml`. Шаблон конфигурации находится в расширении: `vscode/extensions/xynapse-assistant/xynapse-config.yaml`.
-
-### Пример подключения модели
+The default local profile uses `~/.xynapse/config.yaml`. Portable and custom profiles can use a different directory. Start with the [bundled template](../vscode/extensions/xynapse-assistant/xynapse-config.yaml) or adapt this example to a model available in your account.
 
 ```yaml
+name: Local Config
+version: "1.0.0"
+schema: v1
 models:
-  - name: "DeepSeek V3.2"
-    provider: "yandex_gpt"
-    model: "deepseek-v3.2/latest"
+  - name: YandexGPT
+    provider: yandex_gpt
+    model: yandexgpt-5-pro
     apiKey: "$YANDEX_API_KEY"
-    roles:
-      - chat
-      - edit
+    roles: [chat, edit]
     defaultCompletionOptions:
       temperature: 0.3
       maxTokens: 8192
     requestOptions:
       extraBodyProperties:
         folderId: "$YANDEX_FOLDER_ID"
-```
-
-### Поддерживаемые провайдеры
-
-| Провайдер | Описание |
-|-----------|----------|
-| `yandex_gpt` | Yandex Cloud Foundation Models (YandexGPT, DeepSeek, Qwen, Gemma и др.) |
-| `openai` | OpenAI-совместимые API (GPT-4, GPT-4o и др.) |
-| `ollama` | Локальные модели через Ollama |
-| `lmstudio` | Локальные модели через LM Studio |
-| `anthropic` | Anthropic-compatible models |
-| `openrouter` | Маршрутизация через OpenRouter |
-
-### API-ключи
-
-Ключи можно задать тремя способами:
-
-1. **Переменные окружения** (рекомендуется):
-   ```
-   YANDEX_API_KEY=ваш-ключ
-   YANDEX_FOLDER_ID=ваш-folder-id
-   ```
-
-2. **Файл секретов** — `secrets.local.json` в папке расширения:
-   ```json
-   {
-     "apiKey": "ваш-ключ",
-     "folderId": "ваш-folder-id"
-   }
-   ```
-
-3. **Напрямую в config.yaml** (не рекомендуется для общих конфигов):
-   ```yaml
-   apiKey: "ваш-ключ-прямо-здесь"
-   ```
-
----
-
-## Роли моделей
-
-Каждая модель может выполнять одну или несколько ролей:
-
-| Роль | Описание | Пример использования |
-|------|----------|----------------------|
-| `chat` | Основная роль для чата, плана и агента | Диалог с ассистентом (Ctrl+L) |
-| `edit` | Редактирование выделенного кода | Встроенное редактирование (Ctrl+I) |
-| `autocomplete` | Подсказки кода при наборе | Tab-автодополнение |
-| `apply` | Применение сгенерированных блоков кода | Вставка кода в файлы |
-| `summarize` | Суммаризация длинных контекстов | Сжатие истории чата |
-| `embed` | Создание эмбеддингов для поиска | @codebase и @docs |
-| `rerank` | Переранжирование результатов поиска | Улучшение релевантности @codebase |
-
-### Назначение ролей
-
-```yaml
-models:
-  - name: "YandexGPT Pro"
-    provider: "yandex_gpt"
-    model: "yandexgpt/latest"
-    roles:
-      - chat       # Используется для чата
-      - edit       # И для редактирования кода
-```
-
-Если роль не назначена ни одной модели, используется модель чата по умолчанию.
-
----
-
-## Конфигурация config.yaml
-
-Полная структура файла `~/.xynapse/config.yaml`:
-
-```yaml
-name: "My Config"
-version: "1.0.0"
-schema: "v1"
-
-# Модели
-models:
-  - name: "Имя модели"
-    provider: "провайдер"
-    model: "идентификатор-модели"
-    apiKey: "$ENV_VAR"
-    roles: [chat, edit]
-    defaultCompletionOptions:
-      temperature: 0.3
-      maxTokens: 8192
-
-# Контекстные провайдеры
 context:
-  - provider: "code"
-  - provider: "docs"
-  - provider: "diff"
-  - provider: "terminal"
-  - provider: "problems"
-  - provider: "folder"
-  - provider: "codebase"
-
-# Слеш-команды
-slashCommands:
-  - name: "edit"
-    description: "Редактировать выделенный код"
-  - name: "explain"
-    description: "Объяснить выделенный код"
-
-# Экспериментальные настройки
-experimental:
-  contextMenuPrompts:
-    comment: "Добавь комментарии к коду"
-    docstring: "Напиши docstring"
-    fix: "Исправь ошибки"
-    optimize: "Оптимизируй код"
-    fixGrammar: "Исправь грамматику"
-
-# Правила для ассистента
+  - provider: code
+  - provider: docs
+  - provider: diff
+  - provider: terminal
+  - provider: problems
+  - provider: folder
+  - provider: codebase
 rules:
-  - "Всегда отвечай на русском языке"
-  - "Используй понятные комментарии в коде"
+  - "Explain the proposed change and name the tests to run."
 ```
 
----
+Provider identifiers include `yandex_gpt`, `openai`, `anthropic`, `openrouter`, `ollama` and `lmstudio`. Availability and tool support depend on your model and endpoint. Keep credentials outside version control.
 
-## Контекстные провайдеры
+| Role | Purpose |
+| --- | --- |
+| `chat` | Conversation, planning and agent requests |
+| `edit` · `apply` | Rewrite selections and apply proposed code |
+| `autocomplete` | Inline suggestions |
+| `embed` · `rerank` | Find and rank relevant passages |
+| `summarize` | Condense long conversations |
 
-Контекстные провайдеры добавляют информацию в запрос к модели. Используйте `@` в чате для их вызова.
+</details>
 
-| Провайдер | Команда | Описание |
-|-----------|---------|----------|
-| `code` | `@code` | Поиск по кодовой базе |
-| `docs` | `@docs` | Поиск по подключённой документации |
-| `diff` | `@diff` | Текущие изменения (git diff) |
-| `terminal` | `@terminal` | Содержимое терминала |
-| `problems` | `@problems` | Ошибки и предупреждения из панели проблем |
-| `folder` | `@folder` | Содержимое выбранной папки |
-| `codebase` | `@codebase` | Семантический поиск по всей кодовой базе |
-| `file` | `@file` | Содержимое конкретного файла |
-| `url` | `@url` | Содержимое веб-страницы |
+## Work with a project
 
----
+Use **Chat** for questions or **Plan** for read-only inspection. **Edit** (called **Agent** in earlier builds) can change the project. **Full** allows unrestricted local actions. Check the selected mode and attached context before sending a request. External providers receive the submitted context and may charge for usage.
 
-## Слеш-команды
+Type `@` in chat to see the context sources enabled in your profile. Use `@diff` to review changes, `@problems` to explain diagnostics and `@terminal` to investigate a command. For a narrow question, attach the relevant file or selection. For a broader search, enable indexing in settings and configure an embedding model for `@codebase`.
 
-Введите `/` в чате для списка доступных команд:
+Use the settings menu to manage models, profiles, rules, tools, MCP servers, autocomplete and indexing. Type `/` to see commands for the active profile, including `/edit`, `/explain`, `/comment` and `/test` in the bundled template.
 
-| Команда | Описание |
-|---------|----------|
-| `/edit` | Редактировать выделенный код |
-| `/explain` | Объяснить выделенный код |
-| `/comment` | Добавить комментарии к коду |
-| `/test` | Сгенерировать тесты |
-| `/council` | Запустить мультиагентное обсуждение |
+## Planning
 
----
+The [1.1.4 planner](./BVC.md) lets you compare designs, edit a dependency map and transfer the plan into a draft. You can try the example without a key. The separate **BVC** and **Council** dialogs let you assign models to roles.
 
-## Режимы работы
-
-Xynapse Assistant поддерживает несколько режимов:
-
-| Режим | Описание |
-|-------|----------|
-| **Чат** | Обычный диалог с ассистентом. Подходит для вопросов, объяснений, генерации кода |
-| **Агент** | Автономное выполнение задач. Ассистент может читать файлы, выполнять команды, редактировать код |
-| **План** | Создание плана перед выполнением. Ассистент анализирует задачу и предлагает пошаговый план |
-| **Фоновый** | Выполнение задач в фоновом режиме без блокировки интерфейса |
-
-Переключение между режимами — через селектор в нижней части окна чата.
-
----
-
-## Горячие клавиши
-
-### Windows / Linux
-
-| Сочетание | Действие |
-|-----------|----------|
-| `Ctrl + L` | Новый чат / Новый чат с выделенным кодом / Закрыть панель |
-| `Ctrl + I` | Редактировать выделенный код |
-| `Ctrl + '` | Переключить выбранную модель |
-| `Ctrl + Backspace` | Отменить ответ |
-| `Ctrl + Shift + L` | Фокус на текущий чат / Добавить код в чат |
-| `Ctrl + Shift + I` | Переключить фокус встроенного редактирования |
-| `Ctrl + Shift + R` | Отладочный терминал |
-| `Ctrl + Shift + Enter` | Принять изменения (diff) |
-| `Ctrl + Shift + Backspace` | Отклонить изменения (diff) |
-| `Alt + Ctrl + Y` | Принять верхнее изменение в diff |
-| `Alt + Ctrl + N` | Отклонить верхнее изменение в diff |
-| `Ctrl + K, Ctrl + A` | Вкл/Выкл автодополнение |
-| `Ctrl + Alt + Space` | Принудительный запуск автодополнения |
-| `Ctrl + K, Ctrl + M` | Полноэкранный режим |
-
-### macOS
-
-| Сочетание | Действие |
-|-----------|----------|
-| `Cmd + J` | Новый чат / Новый чат с выделенным кодом / Закрыть панель |
-| `Cmd + I` | Редактировать выделенный код |
-| `Cmd + '` | Переключить выбранную модель |
-| `Cmd + Backspace` | Отменить ответ |
-| `Cmd + Shift + J` | Фокус на текущий чат / Добавить код в чат |
-| `Cmd + Shift + I` | Переключить фокус встроенного редактирования |
-| `Cmd + Shift + Enter` | Принять изменения (diff) |
-| `Cmd + Shift + Backspace` | Отклонить изменения (diff) |
-| `Alt + Shift + J` | Быстрый ввод |
-| `Alt + Cmd + J` | Переключить боковую панель |
-
----
-
-## Индексация кодовой базы
-
-Индексация позволяет ассистенту искать по всей кодовой базе через `@codebase`.
-
-### Включение
-
-В настройках ассистента → **Индексация** → включите переключатель.
-
-### Требования
-
-- Настроенная модель эмбеддингов (роль `embed`)
-- Встроенная модель `Transformers.js` работает из коробки
-
-### Переиндексация
-
-Если кодовая база изменилась, нажмите «Нажмите для переиндексации» в секции индексации.
-
-### Примечание
-
-Индексация может потреблять значительные ресурсы на больших проектах. На маломощных машинах рекомендуется отключить её и использовать `@file` или `@folder` вместо `@codebase`.
-
----
-
-## Настройки ассистента
-
-Доступны через иконку шестерёнки в панели ассистента.
-
-### Вкладки настроек
-
-| Вкладка | Описание |
-|---------|----------|
-| **Модели** | Управление моделями и их ролями |
-| **Инструменты** | MCP-серверы и встроенные инструменты |
-| **Правила** | Правила поведения ассистента |
-| **Настройки** | Параметры чата, автодополнения и UI |
-| **Конфигурации** | Профили config.yaml |
-| **Индексация** | Индексация кодовой базы и документации |
-| **Справка** | Горячие клавиши, ресурсы, диагностика |
-
-### Основные настройки
-
-- **Показывать полосу прокрутки чата** — отображение скроллбара в окне чата
-- **Автодополнение** — вкл/выкл подсказок кода при наборе
-- **Отключение файлов** — glob-шаблоны для отключения автодополнения в определённых файлах
-
----
-
-## Council — мультиагентное обсуждение
-
-Команда `/council` запускает мультиагентную сессию для планирования сложных задач.
-
-### Алгоритм: 3 фазы
-
-1. **Независимый анализ** — каждый агент анализирует задачу отдельно
-2. **Перекрёстная критика** (0–2 раунда) — агенты видят ответы друг друга и критикуют
-3. **Синтез плана** — планировщик собирает итоговый план, разрешая конфликты
-
-### Уровни сложности
-
-| Уровень | Фаза 1 | Фаза 2 (раундов критики) | Всего вызовов LLM |
-|---------|--------|--------------------------|---------------------|
-| easy | N агентов | 0 | N + 1 |
-| medium | N агентов | 1 | 2N + 1 |
-| hard | N агентов | 2 | 3N + 1 |
-
-### Выходные файлы
-
-- `council-plan.md` — итоговый план (открывается автоматически)
-- `council-discussion.md` — полный лог обсуждения
-
----
-
-## Устранение неполадок
-
-### Модели не отображаются в GUI
-
-1. Проверьте `~/.xynapse/config.yaml` — файл должен быть валидным YAML
-2. Убедитесь, что API-ключи заданы корректно
-3. Перезагрузите окно: `Ctrl+Shift+P` → `Reload Window`
-
-### Ассистент не отвечает
-
-1. Проверьте подключение к интернету (для облачных моделей)
-2. Откройте Extension Host Output (`Ctrl+Shift+P` → `Show Logs`) и ищите ошибки с префиксом `[Xynapse]`
-3. Попробуйте другую модель
-
-### Автодополнение не работает
-
-1. Убедитесь, что назначена модель с ролью `autocomplete`
-2. Проверьте, что автодополнение включено: `Ctrl+K, Ctrl+A`
-3. Некоторые типы файлов могут быть исключены через настройку `disableInFiles`
-
-### Индексация зависает
-
-1. На больших проектах (>10000 файлов) индексация может занять время
-2. Попробуйте уменьшить область через `.gitignore`
-3. Если индексация не завершается — отключите и используйте `@file`/`@folder`
-
-### Логи для диагностики
-
-- **Backend**: Extension Host Output → ищите `[Xynapse]`
-- **Frontend**: DevTools (`F12`) → Console → ищите `[Xynapse GUI]` и `[Xynapse ModelSelect]`
-
----
-
-## Структура проекта
-
-```
-xynapse/
-├── vscode/                          # Ядро IDE (Electron)
-│   ├── extensions/
-│   │   └── xynapse-assistant/       # Расширение AI-ассистента
-│   │       ├── gui/                 # Frontend (React, скомпилирован)
-│   │       ├── out/                 # Backend (скомпилирован)
-│   │       ├── package.json         # Манифест расширения
-│   │       └── xynapse-config.yaml  # Шаблон конфигурации
-│   ├── src/                         # Исходники IDE
-│   └── scripts/                     # Скрипты запуска
-├── plugins/
-│   └── continue-main/               # Исходники ассистента
-│       ├── gui/                     # React-приложение (исходники)
-│       └── core/                    # Ядро логики
-└── docs/                            # Документация
+```text
+/bvc easy Find the cause of the parser regression
+/bvc medium Plan the authentication refactor
+/bvc hard Compare two approaches to migrating the billing service
 ```
 
----
+Council collects independent proposals and runs up to two rounds of critique before synthesis. With N roles, the easy, medium and hard settings allow N + 1, 2N + 1 and 3N + 1 calls respectively. BVC can direct critique toward disagreements and stop early. A call limit does not fix a provider bill.
 
-## Лицензия
+In the 1.1.4 discussion workflow, **Chat**, **Plan** and **Lab** preview the result. **Edit** and **Full** can save `bvc-plan.md` or `council-plan.md` in the first workspace folder. Enabling **Save discussion** also records the corresponding `-discussion.md` file. Review the plan and run tests after implementation.
 
-Проект распространяется по лицензии Apache 2.0. Подробности см. в файле LICENSE.
+## Shortcuts
+
+| Windows | Action |
+| --- | --- |
+| `Ctrl+L` | Focus chat with the current selection |
+| `Ctrl+Shift+L` | Add the selection to the current chat |
+| `Ctrl+I` | Edit a selection |
+| `Ctrl+Shift+Enter` / `Ctrl+Shift+Backspace` | Accept / reject a diff |
+| `Ctrl+Alt+Y` / `Ctrl+Alt+N` | Accept / reject the top change |
+| `Ctrl+K Ctrl+A` | Toggle autocomplete |
+| `Ctrl+Alt+Space` | Request a completion |
+| `Ctrl+Shift+R` | Debug terminal output |
+| `Ctrl+K Ctrl+M` | Open the assistant in a new window |
+
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| No models | Check the active profile, YAML indentation and environment variables. Run **Developer: Reload Window**. |
+| No response | Check the provider endpoint and credentials. Inspect the extension host log in **Output**. |
+| Planner missing | Check for Assistant 1.1.4 and enable the built-in BVC command in the active profile. |
+| No inline suggestions | Assign an `autocomplete` model, enable suggestions and check `disableInFiles` patterns. |
+| Indexing stalls | Check the embedding model and ignored files. Narrow the workspace or attach files directly. |
+
+[Report a problem](https://github.com/jabrailkhalil/xynapse/issues) with the editor version, extension version and steps to reproduce it. Remove credentials, private code and personal paths from any logs.

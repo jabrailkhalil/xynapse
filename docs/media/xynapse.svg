@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title">
+  <title id="title">Xynapse</title>
+  <defs>
+    <linearGradient id="light">
+      <stop stop-color="#96ffd0" stop-opacity="0"/>
+      <stop offset=".37" stop-color="#83fdcb" stop-opacity=".58"/>
+      <stop offset=".59" stop-color="#e1fff0"/>
+      <stop offset="1" stop-color="#93facc" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#41ffbc" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#26dba4" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse" x="14" y="6">
+      <circle cx="2" cy="2" r="1.25" fill="#acefdc" opacity=".23"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1280" height="400" rx="26"/></clipPath>
+    <g id="ribbon" fill="none" stroke="url(#light)" stroke-width="1.6">
+      <path d="M610 -70C856 -80 920 200 1008 200S1150 480 1410 470"/>
+      <path d="M617 -59C861 -68 920 197 1008 200S1146 468 1404 459"/>
+      <path d="M624 -48C866 -56 920 194 1008 200S1142 456 1398 448"/>
+      <path d="M631 -37C871 -44 920 191 1008 200S1138 444 1392 437"/>
+      <path d="M638 -26C876 -32 920 188 1008 200S1134 432 1386 426"/>
+      <path d="M645 -15C881 -20 920 185 1008 200S1130 420 1380 415"/>
+      <path d="M652 -4C886 -8 920 182 1008 200S1126 408 1374 404"/>
+      <path d="M659 7C891 4 920 179 1008 200S1122 396 1368 393"/>
+      <path d="M666 18C896 16 920 176 1008 200S1118 384 1362 382"/>
+      <path d="M673 29C901 28 920 173 1008 200S1114 372 1356 371"/>
+      <path d="M680 40C906 40 920 170 1008 200S1110 360 1350 360"/>
+      <path d="M687 51C911 52 920 167 1008 200S1106 348 1344 349"/>
+      <path d="M694 62C916 64 920 164 1008 200S1102 336 1338 338"/>
+      <path d="M701 73C921 76 920 161 1008 200S1098 324 1332 327"/>
+      <path d="M708 84C926 88 920 158 1008 200S1094 312 1326 316"/>
+      <path d="M715 95C931 100 920 155 1008 200S1090 300 1320 305"/>
+      <path d="M722 106C936 112 920 152 1008 200S1086 288 1314 294"/>
+      <path d="M729 117C941 124 920 149 1008 200S1082 276 1308 283"/>
+      <path d="M736 128C946 136 920 146 1008 200S1078 264 1302 272"/>
+      <path d="M743 139C951 148 920 143 1008 200S1074 252 1296 261"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="#090d0e" d="M0 0h1280v400H0z"/>
+    <path fill="url(#grid)" d="M648 0h632v400H648z"/>
+    <ellipse cx="1008" cy="200" rx="380" ry="324" fill="url(#halo)"/>
+    <use href="#ribbon"/>
+    <use href="#ribbon" transform="translate(0 400) scale(1 -1)"/>
+    <circle cx="1008" cy="200" r="11" fill="#deffef"/>
+    <circle cx="1008" cy="200" r="6" fill="#0b1514"/>
+    <g transform="translate(40 79) scale(.46)" fill="#bfffdc">
+      <path d="M123 129H163L204 205L265 129H306L221 235L277 337H238L198 263L138 337H97L182 233Z"/>
+      <path d="M264 187H303L341 274L398 187H438L294 402H255L319 305Z"/>
+    </g>
+    <g fill="#f3f8f6" fill-rule="evenodd">
+      <path d="M249 234V165H265V174Q273 163 288 163C304 163 314 173 314 192V234H297V195Q297 178 283 178Q266 178 266 198V234Z"/>
+      <path d="M324 184C326 171 337 163 355 163Q385 163 385 191V234H369V226Q362 236 347 236C331 236 322 228 322 215Q322 197 346 194L368 191V189Q368 177 354 177Q342 177 340 187ZM368 203L349 206Q339 207 339 214Q339 223 351 223Q368 223 368 206Z"/>
+      <path d="M397 264V165H413V174Q421 163 437 163C456 163 470 178 470 200C470 220 457 236 437 236Q421 236 414 226V264ZM413 200C413 212 421 221 433 221C445 221 453 212 453 200C453 187 445 178 433 178C421 178 413 187 413 200Z"/>
+      <path d="M476 214L492 211Q494 223 509 223Q522 223 522 215C522 202 478 213 478 185Q478 163 507 163Q533 163 537 183L521 186Q519 176 506 176Q494 176 494 184C494 196 539 186 539 214Q539 236 508 236Q480 236 476 214Z"/>
+      <path d="M614 205H562Q564 222 582 222Q594 222 599 213L613 218Q604 236 581 236C559 236 545 221 545 200C545 179 560 163 581 163Q616 163 614 205ZM562 193H597Q595 177 580 177Q565 177 562 193Z"/>
+    </g>
+  </g>
+</svg>

@@ -1,16 +1,7 @@
-# Архивный отчёт тестирования
+# Archived test report
 
-Ранее этот файл содержал искусственно разбитый перечень из 1000 пунктов. Эти
-пункты не были самостоятельными исполняемыми тестами, поэтому их количество и
-процент успешности нельзя использовать как доказательство качества релиза.
+Use the [release verification report](./RELEASE-VERIFICATION.md) for executable checks, dates and limitations.
 
-Для Xynapse 1.108.0 он заменён воспроизводимой проверкой:
+An earlier checklist divided manual assertions into 1,000 entries. Those entries did not represent independent tests. Its count and pass rate have been retired.
 
-- реальные наборы Vitest, Jest и TypeScript-проверки выполняются командами из
-  [`RELEASE-VERIFICATION.md`](RELEASE-VERIFICATION.md);
-- итоговые числа берутся только из вывода тестовых раннеров;
-- Windows-сборка проходит отдельную проверку запуска в изолированном профиле;
-- опубликованные файлы повторно скачиваются из GitHub Release и сверяются по
-  SHA-256.
-
-Название файла сохранено только для совместимости со старыми ссылками.
+For IDE 1.108.0, the report uses Vitest, Jest and TypeScript output, a separate Windows launch with an isolated profile, and SHA-256 checks of the published files. This filename remains available for older links.

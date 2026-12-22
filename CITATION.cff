@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use Xynapse IDE or the Council/BVC implementation in research, please cite this software and the linked thesis."
+message: "If you use Xynapse IDE or the Council/BVC implementation in research, please cite this software and the associated thesis."
 title: "Xynapse IDE"
 type: software
 version: 1.108.0
@@ -10,7 +10,7 @@ authors:
     email: jabrailkhalil@gmail.com
     affiliation: "HSE University, Moscow"
 repository-code: "https://github.com/jabrailkhalil/xynapse"
-url: "https://xynapse.online"
+url: "https://code.clickn.dev/en/"
 license: MIT
 keywords:
   - AI-assisted programming
