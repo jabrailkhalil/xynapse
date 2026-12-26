@@ -14,8 +14,8 @@ import { isEqualOrParent } from '../../base/common/extpath.js';
 import { parse } from '../../base/common/jsonc.js';
 import { getPathLabel } from '../../base/common/labels.js';
 import { Disposable, DisposableStore } from '../../base/common/lifecycle.js';
-import { FileAccess, Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
-import { join, normalize, posix } from '../../base/common/path.js';
+import { FileAccess, nodeModulesPath, Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
+import { join, normalize, posix, relative } from '../../base/common/path.js';
 import { IProcessEnvironment, isLinux, isLinuxSnap, isMacintosh, isWindows, OS } from '../../base/common/platform.js';
 import { assertType } from '../../base/common/types.js';
 import { URI } from '../../base/common/uri.js';
@@ -237,14 +237,33 @@ export class CodeApplication extends Disposable {
 
 			const frame = details.frame;
 			if (!frame) {
-				// Electron reports worker module imports without a frame. Only allow
-				// editor-origin scripts from the installed workbench resources.
-				return details.initiatorOrigin === `${Schemas.vscodeFileResource}://${VSCODE_AUTHORITY}`
-					&& details.method === 'GET'
-					&& details.resourceType === 'script'
-					&& uri.authority === VSCODE_AUTHORITY
-					&& uri.path.endsWith('.js')
-					&& isEqualOrParent(normalize(FileAccess.uriToFileUri(uri).fsPath), FileAccess.asFileUri('vs').fsPath, !isLinux);
+				// Worker requests have no frame on Electron 45. Restrict them to
+				// the editor origin and modules shipped with the application.
+				if (details.initiatorOrigin !== `${Schemas.vscodeFileResource}://${VSCODE_AUTHORITY}`
+					|| details.method !== 'GET' || uri.authority !== VSCODE_AUTHORITY) {
+					return false;
+				}
+
+				const path = normalize(FileAccess.uriToFileUri(uri).fsPath);
+				if (details.resourceType === 'script' && path.endsWith('.js')
+					&& isEqualOrParent(path, FileAccess.asFileUri('vs').fsPath, !isLinux)) {
+					return true;
+				}
+
+				// Tokenization and language detection load their libraries separately.
+				const modulePath = relative(FileAccess.asFileUri(nodeModulesPath).fsPath, path).replace(/\\/g, '/');
+				switch (modulePath) {
+					case 'vscode-textmate/release/main.js':
+					case 'vscode-oniguruma/release/main.js':
+					case '@vscode/vscode-languagedetection/dist/lib/index.js':
+						return details.resourceType === 'script';
+					case 'vscode-oniguruma/release/onig.wasm':
+					case '@vscode/vscode-languagedetection/model/model.json':
+					case '@vscode/vscode-languagedetection/model/group1-shard1of1.bin':
+						return details.resourceType === 'xhr';
+					default:
+						return false;
+				}
 			}
 
 			// Check to see if the request comes from one of the main windows (or shared process) and not from embedded content
