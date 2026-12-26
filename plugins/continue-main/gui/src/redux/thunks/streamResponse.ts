@@ -1,9 +1,14 @@
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import { JSONContent } from "@tiptap/core";
-import { InputModifiers } from "core";
 import posthog from "posthog-js";
 import { v4 as uuidv4 } from "uuid";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
+import {
+  commandForStream,
+  isPlanner,
+  planningPreviewOnly,
+  type PlannerInputModifiers,
+} from "../../components/mainInput/TipTapEditor/utils/planningInput";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
   resetNextCodeBlockToApplyIndex,
@@ -12,23 +17,27 @@ import {
 } from "../slices/sessionSlice";
 import { ThunkApiType } from "../store";
 import { streamNormalInput } from "./streamNormalInput";
+import { streamLifetime } from "./streamLifetime";
 import { streamThunkWrapper } from "./streamThunkWrapper";
 import { updateFileSymbolsFromFiles } from "./updateFileSymbols";
 
+export interface ChatSubmission {
+  editorState: JSONContent;
+  modifiers: PlannerInputModifiers;
+  index?: number;
+}
+
 export const streamResponseThunk = createAsyncThunk<
   void,
-  {
-    editorState: JSONContent;
-    modifiers: InputModifiers;
-    index?: number;
-  },
+  ChatSubmission,
   ThunkApiType
 >(
   "chat/streamResponse",
   async ({ editorState, modifiers, index }, { dispatch, extra, getState }) => {
     await dispatch(
-      streamThunkWrapper(async () => {
+      streamThunkWrapper(async (registerRetry) => {
         const state = getState();
+        const { current } = streamLifetime(getState);
         const selectedChatModel = selectSelectedChatModel(state);
         const inputIndex = index ?? state.session.history.length; // Either given index or concat to end
 
@@ -38,6 +47,17 @@ export const streamResponseThunk = createAsyncThunk<
         dispatch(
           submitEditorAndInitAtIndex({ index: inputIndex, editorState }),
         );
+        registerRetry({
+          index: inputIndex,
+          editorState,
+          modifiers: {
+            noContext: true,
+            useCodebase: false,
+            planningPreviewOnly:
+              modifiers.planningPreviewOnly ||
+              planningPreviewOnly(state.session.mode),
+          },
+        });
 
         dispatch(resetNextCodeBlockToApplyIndex());
 
@@ -56,9 +76,20 @@ export const streamResponseThunk = createAsyncThunk<
           ideMessenger: extra.ideMessenger,
           defaultContextProviders,
           availableSlashCommands: state.config.config.slashCommands,
-          dispatch,
+          // A delayed provider must not clear a newer turn's loading flag.
+          dispatch: (action) => (current() ? dispatch(action) : action),
           getState,
         });
+        if (!current()) return;
+        if (
+          legacyCommandWithInput &&
+          isPlanner(legacyCommandWithInput.command) &&
+          state.config.config !== getState().config.config
+        ) {
+          throw new Error(
+            "The model configuration changed. Review the planning roles and send the task again.",
+          );
+        }
 
         // symbols for both context items AND selected codeblocks
         const filesForSymbols = [
@@ -101,7 +132,12 @@ export const streamResponseThunk = createAsyncThunk<
             streamNormalInput({
               legacySlashCommandData: legacyCommandWithInput
                 ? {
-                    command: legacyCommandWithInput.command,
+                    command: commandForStream(
+                      legacyCommandWithInput.command,
+                      modifiers.planningPreviewOnly === true ||
+                        planningPreviewOnly(state.session.mode) ||
+                        planningPreviewOnly(getState().session.mode),
+                    ),
                     contextItems: selectedContextItems,
                     historyIndex: inputIndex,
                     input: legacyCommandWithInput.input,

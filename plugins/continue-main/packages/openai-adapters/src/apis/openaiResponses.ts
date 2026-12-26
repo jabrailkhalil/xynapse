@@ -534,7 +534,8 @@ function mapIncompleteReason(
   if (reason === "content_filter") {
     return "content_filter";
   }
-  return "stop";
+  // An unknown cause still cannot confirm normal completion.
+  return null;
 }
 
 function upsertToolCallState(
@@ -627,6 +628,7 @@ export function fromResponsesChunk(
       } as any);
     }
     case "response.refusal.delta": {
+      state.context.pendingFinish = "content_filter";
       const messageState = state.messages.get(event.item_id);
       if (messageState) {
         messageState.refusal = (messageState.refusal ?? "") + event.delta;
@@ -671,10 +673,15 @@ export function fromResponsesChunk(
     }
     case "response.output_item.done": {
       if (event.item.type === "function_call") {
+        state.context.pendingFinish = "tool_calls";
         return buildChunk(state, {}, "tool_calls");
       }
-      if (event.item.type === "message") {
-        return buildChunk(state, {}, state.context.pendingFinish ?? "stop");
+      // An item may finish before the response is cut short or fails.
+      if (
+        event.item.type === "message" &&
+        event.item.content?.some((part) => part.type === "refusal")
+      ) {
+        state.context.pendingFinish = "content_filter";
       }
       return undefined;
     }
@@ -683,28 +690,37 @@ export function fromResponsesChunk(
       state.context.created = event.response.created_at;
       state.context.model = event.response.model ?? state.context.model;
       const usage = mapUsage(event.response.usage);
-      if (usage) {
-        return buildChunk(state, {}, null, usage, {
-          includeChoices: false,
-        });
+      if (
+        event.response.error ||
+        (event.response.status && event.response.status !== "completed")
+      ) {
+        throw new Error("Provider returned an inconsistent completion status");
       }
-      return undefined;
+      if (state.context.pendingFinish === "tool_calls")
+        return usage
+          ? buildChunk(state, {}, null, usage, { includeChoices: false })
+          : undefined;
+      const refusal = event.response.output?.some(
+        (item) =>
+          item.type === "message" &&
+          item.content.some((part) => part.type === "refusal"),
+      );
+      return buildChunk(
+        state,
+        {},
+        refusal ? "content_filter" : (state.context.pendingFinish ?? "stop"),
+        usage,
+      );
     }
     case "response.incomplete": {
       const reason = mapIncompleteReason(event as ResponseIncompleteEvent);
       state.context.pendingFinish = reason;
       const usage = mapUsage((event as ResponseIncompleteEvent).response.usage);
-      if (usage) {
-        return buildChunk(state, {}, null, usage, {
-          includeChoices: false,
-        });
-      }
-      return buildChunk(state, {}, reason);
+      return buildChunk(state, {}, reason, usage);
     }
     case "response.failed":
     case "error": {
-      state.context.pendingFinish = "content_filter";
-      return undefined;
+      throw new Error("Provider reported a failed response");
     }
     default:
       return undefined;

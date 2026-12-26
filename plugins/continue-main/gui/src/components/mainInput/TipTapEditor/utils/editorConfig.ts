@@ -38,8 +38,8 @@ export function getPlaceholderText(
   }
 
   return historyLength === 0
-    ? "Ask anything, '@' to add context"
-    : "Ask a follow-up";
+    ? "Задайте вопрос, @ добавит контекст"
+    : "Уточните вопрос…";
 }
 
 /**
@@ -77,7 +77,7 @@ export function createEditorConfig(options: {
   const { getSubmenuContextItems } = useSubmenuContextProviders();
   const defaultModel = useAppSelector(selectSelectedChatModel);
   const isStreaming = useAppSelector((state) => state.session.isStreaming);
-  const useActiveFile = useAppSelector(selectUseActiveFile);
+  const activeFileRef = useUpdatingRef(useAppSelector(selectUseActiveFile));
   const historyLength = useAppSelector((store) => store.session.history.length);
   const codeToEdit = useAppSelector((store) => store.editModeState.codeToEdit);
   const isInEdit = useAppSelector((store) => store.session.isInEdit);
@@ -202,7 +202,7 @@ export function createEditorConfig(options: {
 
               onEnter({
                 useCodebase: false,
-                noContext: !useActiveFile,
+                noContext: !activeFileRef.current,
               });
               return true;
             },
@@ -212,7 +212,7 @@ export function createEditorConfig(options: {
 
               onEnter({
                 useCodebase: false,
-                noContext: !!useActiveFile,
+                noContext: activeFileRef.current,
               });
 
               return true;
@@ -222,7 +222,7 @@ export function createEditorConfig(options: {
 
               onEnter({
                 useCodebase: false,
-                noContext: !!useActiveFile,
+                noContext: activeFileRef.current,
               });
 
               return true;

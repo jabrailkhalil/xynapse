@@ -74,6 +74,8 @@ void (async () => {
   const noticesDir = path.join(__dirname, "..", "licenses");
   fs.mkdirSync(noticesDir, { recursive: true });
   fs.copyFileSync(path.join(continueDir, "LICENSE"), path.join(noticesDir, "Continue-Apache-2.0.txt"));
+  fs.copyFileSync(path.join(continueDir, "..", "..", "LICENSE"), path.join(noticesDir, "Xynapse-MIT.txt"));
+  fs.copyFileSync(path.join(continueDir, "packages", "bvc", "NOTICE"), path.join(noticesDir, "BVC-NOTICE.txt"));
   fs.copyFileSync(path.join(continueDir, "..", "..", "runtime", "LICENSE"), path.join(noticesDir, "Runtime-MIT.txt"));
   fs.copyFileSync(path.join(continueDir, "..", "..", "NOTICE"), path.join(__dirname, "..", "NOTICE"));
   console.log(
@@ -186,6 +188,10 @@ void (async () => {
       path.join(__dirname, "../../../core/node_modules/onnxruntime-node/bin"),
       path.join(__dirname, "../bin"),
       {
+        // Only copy binaries loadable by the target extension host.
+        filter: (source) =>
+          target !== "win32-x64" ||
+          !/[\\/]napi-v6[\\/]win32[\\/]arm64(?:[\\/]|$)/i.test(source),
         dereference: true,
       },
       (error) => {

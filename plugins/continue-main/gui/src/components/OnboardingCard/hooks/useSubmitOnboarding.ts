@@ -13,11 +13,6 @@ export function useSubmitOnboarding(mode: OnboardingModes, isDialog = false) {
     apiKey?: string,
     folderId?: string,
   ) {
-    const onboardingStatus = getLocalStorage("onboardingStatus");
-
-    // Always close the onboarding card and update config.yaml
-    closeOnboardingCard(isDialog);
-
     ideMessenger.post("onboarding/complete", {
       mode,
       provider,
@@ -25,18 +20,22 @@ export function useSubmitOnboarding(mode: OnboardingModes, isDialog = false) {
       folderId,
     });
 
-    if (onboardingStatus === "Started") {
-      // Local state
-      setLocalStorage("onboardingStatus", "Completed");
+    finishOnboarding();
+    ideMessenger.post("config/openProfile", { profileId: undefined });
+  }
 
-      // Move to next step in onboarding
+  // Provider forms have already saved a model or imported a set. Finish the
+  // UI flow without submitting an empty onboarding request a second time.
+  function finishOnboarding() {
+    closeOnboardingCard(isDialog);
+    if (getLocalStorage("onboardingStatus") === "Started") {
+      setLocalStorage("onboardingStatus", "Completed");
       ideMessenger.post("showTutorial", undefined);
     }
-
-    ideMessenger.post("config/openProfile", { profileId: undefined });
   }
 
   return {
     submitOnboarding,
+    finishOnboarding,
   };
 }

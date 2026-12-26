@@ -1,145 +1,137 @@
 import {
+  Combobox,
+  ComboboxButton,
+  ComboboxInput,
+  ComboboxOption,
+  ComboboxOptions,
+} from "@headlessui/react";
+import {
   CheckIcon,
   ChevronUpDownIcon,
   CubeIcon,
 } from "@heroicons/react/24/outline";
-import { Fragment } from "react";
-import {
-  Listbox,
-  ListboxButton,
-  ListboxOption,
-  ListboxOptions,
-  Transition,
-} from "../../components/ui";
-import { DisplayInfo } from "../../pages/AddNewModel/configs/models";
+import { useId, useState } from "react";
+import type { DisplayInfo } from "../../pages/AddNewModel/configs/models";
 
-interface ModelSelectionListboxProps {
-  /** Model selection listbox for choosing AI providers */
-  selectedProvider: DisplayInfo;
-  setSelectedProvider: (val: DisplayInfo) => void;
-  topOptions?: DisplayInfo[];
-  otherOptions?: DisplayInfo[];
+interface Choice extends DisplayInfo {
+  id: string;
 }
 
-function ModelSelectionListbox({
-  selectedProvider,
-  setSelectedProvider,
-  topOptions = [],
-  otherOptions = [],
-}: ModelSelectionListboxProps) {
-  return (
-    <Listbox value={selectedProvider} onChange={setSelectedProvider}>
-      <div className="relative mb-2 mt-1">
-        <ListboxButton className="bg-background border-border text-foreground hover:bg-input relative m-0 grid h-full w-full cursor-pointer grid-cols-[1fr_auto] items-center rounded-lg border border-solid py-2 pl-3 pr-10 text-left focus:outline-none">
-          <span className="flex items-center">
-            {window.vscMediaUrl && selectedProvider.icon && (
-              <img
-                src={`${window.vscMediaUrl}/logos/${selectedProvider.icon}`}
-                className="mr-3 h-4 w-4 object-contain object-center"
-              />
-            )}
-            <span className="text-xs">{selectedProvider.title}</span>
-          </span>
-          <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-            <ChevronUpDownIcon
-              className="text-description-muted h-5 w-5"
-              aria-hidden="true"
-            />
-          </span>
-        </ListboxButton>
+interface Props<T extends Choice> {
+  label: string;
+  value: T;
+  onChange: (choice: T) => void;
+  options: T[];
+  recommended?: T[];
+  showId?: boolean;
+  disabled?: boolean;
+}
 
-        <Transition
-          as={Fragment}
-          leave="transition ease-in duration-100"
-          leaveFrom="opacity-100"
-          leaveTo="opacity-0"
-        >
-          <ListboxOptions className="bg-input rounded-default absolute left-0 top-full z-10 mt-1 h-fit w-3/5 overflow-y-auto p-0 focus:outline-none [&]:!max-h-[30vh]">
-            {topOptions.length > 0 && (
-              <div className="py-1">
-                <div className="text-description-muted px-3 py-1 text-xs font-medium uppercase tracking-wider">
-                  Recommended
-                </div>
-                {topOptions.map((option, index) => (
-                  <ListboxOption
-                    key={index}
-                    className={({ selected }: { selected: boolean }) =>
-                      ` ${selected ? "bg-list-active" : "bg-input"} hover:bg-list-active hover:text-list-active-foreground relative flex cursor-default cursor-pointer select-none items-center justify-between gap-2 p-1.5 px-3 py-2 pr-4`
-                    }
-                    value={option}
-                  >
-                    {({ selected }) => (
-                      <>
-                        <div className="flex items-center">
-                          {option.title === "Autodetect" ? (
-                            <CubeIcon className="mr-2 h-4 w-4" />
-                          ) : (
-                            window.vscMediaUrl &&
-                            option.icon && (
-                              <img
-                                src={`${window.vscMediaUrl}/logos/${option.icon}`}
-                                className="mr-2 h-4 w-4 object-contain object-center"
-                              />
-                            )
-                          )}
-                          <span className="text-xs">{option.title}</span>
-                        </div>
-                        {selected && (
-                          <CheckIcon className="h-3 w-3" aria-hidden="true" />
-                        )}
-                      </>
-                    )}
-                  </ListboxOption>
-                ))}
-              </div>
-            )}
-            {topOptions.length > 0 && otherOptions.length > 0 && (
-              <div className="bg-border my-1 h-px min-h-px" />
-            )}
-            {otherOptions.length > 0 && (
-              <div className="py-1">
-                <div className="text-description-muted px-3 py-1 text-xs font-medium uppercase tracking-wider">
-                  Other Providers
-                </div>
-                {otherOptions.map((option, index) => (
-                  <ListboxOption
-                    key={index}
-                    className={({ selected }: { selected: boolean }) =>
-                      ` ${selected ? "bg-list-active" : "bg-input"} hover:bg-list-active hover:text-list-active-foreground relative flex cursor-default cursor-pointer select-none items-center justify-between gap-2 p-1.5 px-3 py-2 pr-4`
-                    }
-                    value={option}
-                  >
-                    {({ selected }) => (
-                      <>
-                        <div className="flex items-center">
-                          {option.title === "Autodetect" ? (
-                            <CubeIcon className="mr-2 h-4 w-4" />
-                          ) : (
-                            window.vscMediaUrl &&
-                            option.icon && (
-                              <img
-                                src={`${window.vscMediaUrl}/logos/${option.icon}`}
-                                className="mr-2 h-4 w-4 object-contain object-center"
-                              />
-                            )
-                          )}
-                          <span className="text-xs">{option.title}</span>
-                        </div>
-
-                        {selected && (
-                          <CheckIcon className="h-3 w-3" aria-hidden="true" />
-                        )}
-                      </>
-                    )}
-                  </ListboxOption>
-                ))}
-              </div>
-            )}
-          </ListboxOptions>
-        </Transition>
-      </div>
-    </Listbox>
+function ChoiceIcon({ item }: { item: Choice }) {
+  return item.icon && window.vscMediaUrl ? (
+    <img
+      alt=""
+      src={`${window.vscMediaUrl}/logos/${item.icon}`}
+      className="h-4 w-4 shrink-0 object-contain"
+    />
+  ) : (
+    <CubeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
   );
 }
 
-export default ModelSelectionListbox;
+/** Search by catalog ID or label, keeping look-alike providers distinct. */
+export default function ModelSelectionListbox<T extends Choice>({
+  label,
+  value,
+  options,
+  recommended = [],
+  onChange,
+  disabled,
+  showId,
+}: Props<T>) {
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = (item: T) =>
+    `${item.title} ${item.id}`.toLowerCase().includes(term);
+  const groups = [
+    { name: "Recommended", items: recommended.filter(matches) },
+    { name: "All other providers", items: options.filter(matches) },
+  ].filter((group) => group.items.length > 0);
+
+  return (
+    <Combobox
+      value={value}
+      by="id"
+      disabled={disabled}
+      onChange={(item: T | null) => {
+        if (item) onChange(item);
+      }}
+      onClose={() => setQuery("")}
+    >
+      <div>
+        <label htmlFor={id} className="mb-1 block text-sm font-medium">
+          {label}
+        </label>
+        <div className="relative">
+          <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center">
+            <ChoiceIcon item={value} />
+          </span>
+          <ComboboxInput
+            id={id}
+            className="bg-input text-foreground border-command-border focus:border-command-border-focus box-border w-full rounded border border-solid py-2 pl-8 pr-8 text-sm"
+            displayValue={(item: T) => item?.title ?? ""}
+            onChange={(event) => setQuery(event.target.value)}
+            onFocus={(event) => event.target.select()}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <ComboboxButton
+            type="button"
+            aria-label={`Choose ${label.toLowerCase()}`}
+            className="text-description absolute inset-y-0 right-0 flex cursor-pointer items-center border-0 bg-transparent px-2"
+          >
+            <ChevronUpDownIcon className="h-4 w-4" aria-hidden="true" />
+          </ComboboxButton>
+        </div>
+      </div>
+      <ComboboxOptions
+        anchor="bottom start"
+        className="bg-input text-foreground border-command-border z-[200000] max-h-[35vh] w-[var(--input-width)] overflow-auto rounded border border-solid py-1 shadow-md [--anchor-gap:4px]"
+      >
+        {!groups.length && (
+          <div className="text-description px-3 py-2 text-sm">No matches</div>
+        )}
+        {groups.map(({ name, items }) => (
+          <div key={name}>
+            {groups.length > 1 && (
+              <div className="text-description-muted px-3 py-1 text-xs">
+                {name}
+              </div>
+            )}
+            {items.map((item) => (
+              <ComboboxOption
+                key={item.id}
+                value={item}
+                className="data-[focus]:bg-list-active data-[focus]:text-list-active-foreground flex cursor-pointer items-center gap-2 px-3 py-2 text-sm"
+              >
+                <ChoiceIcon item={item} />
+                <span className="min-w-0 flex-1 break-words">
+                  {item.title}
+                  {showId && item.id && item.title !== item.id && (
+                    <small className="block break-all opacity-80">
+                      {item.id}
+                    </small>
+                  )}
+                </span>
+                {item.id === value.id && (
+                  <CheckIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+              </ComboboxOption>
+            ))}
+          </div>
+        ))}
+      </ComboboxOptions>
+    </Combobox>
+  );
+}

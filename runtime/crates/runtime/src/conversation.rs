@@ -40,6 +40,11 @@ pub enum AssistantEvent {
     },
     Usage(TokenUsage),
     PromptCache(PromptCacheEvent),
+    /// The provider stopped before completing the response. Text remains
+    /// available, but this turn cannot authorize tool execution.
+    Incomplete {
+        reason: String,
+    },
     MessageStop,
 }
 
@@ -118,6 +123,7 @@ pub struct TurnSummary {
     pub iterations: usize,
     pub usage: TokenUsage,
     pub auto_compaction: Option<AutoCompactionEvent>,
+    pub incomplete_reason: Option<String>,
 }
 
 /// Details about automatic session compaction applied during a turn.
@@ -343,7 +349,7 @@ where
         let mut prompt_cache_events = Vec::new();
         let mut iterations = 0;
 
-        loop {
+        let incomplete_reason = loop {
             iterations += 1;
             if iterations > self.max_iterations {
                 let error = RuntimeError::new(
@@ -364,14 +370,18 @@ where
                     return Err(error);
                 }
             };
-            let (assistant_message, usage, turn_prompt_cache_events) =
-                match build_assistant_message(events) {
-                    Ok(result) => result,
-                    Err(error) => {
-                        self.record_turn_failed(iterations, &error);
-                        return Err(error);
-                    }
-                };
+            let AssembledReply {
+                message: assistant_message,
+                usage,
+                prompt_cache_events: turn_prompt_cache_events,
+                incomplete_reason,
+            } = match build_assistant_message(events) {
+                Ok(result) => result,
+                Err(error) => {
+                    self.record_turn_failed(iterations, &error);
+                    return Err(error);
+                }
+            };
             if let Some(usage) = usage {
                 self.usage_tracker.record(usage);
             }
@@ -398,7 +408,7 @@ where
             assistant_messages.push(assistant_message);
 
             if pending_tool_uses.is_empty() {
-                break;
+                break incomplete_reason;
             }
 
             for (tool_use_id, tool_name, input) in pending_tool_uses {
@@ -501,7 +511,7 @@ where
                 self.record_tool_finished(iterations, &result_message);
                 tool_results.push(result_message);
             }
-        }
+        };
 
         let auto_compaction = self.maybe_auto_compact();
 
@@ -512,6 +522,7 @@ where
             iterations,
             usage: self.usage_tracker.cumulative_usage(),
             auto_compaction,
+            incomplete_reason,
         };
         self.record_turn_completed(&summary);
 
@@ -707,21 +718,21 @@ fn parse_auto_compaction_threshold(value: Option<&str>) -> u32 {
         .unwrap_or(DEFAULT_AUTO_COMPACTION_INPUT_TOKENS_THRESHOLD)
 }
 
-fn build_assistant_message(
-    events: Vec<AssistantEvent>,
-) -> Result<
-    (
-        ConversationMessage,
-        Option<TokenUsage>,
-        Vec<PromptCacheEvent>,
-    ),
-    RuntimeError,
-> {
+#[derive(Debug)]
+struct AssembledReply {
+    message: ConversationMessage,
+    usage: Option<TokenUsage>,
+    prompt_cache_events: Vec<PromptCacheEvent>,
+    incomplete_reason: Option<String>,
+}
+
+fn build_assistant_message(events: Vec<AssistantEvent>) -> Result<AssembledReply, RuntimeError> {
     let mut text = String::new();
     let mut blocks = Vec::new();
     let mut prompt_cache_events = Vec::new();
     let mut finished = false;
     let mut usage = None;
+    let mut incomplete_reason = None;
 
     for event in events {
         match event {
@@ -744,6 +755,7 @@ fn build_assistant_message(
             }
             AssistantEvent::Usage(value) => usage = Some(value),
             AssistantEvent::PromptCache(event) => prompt_cache_events.push(event),
+            AssistantEvent::Incomplete { reason } => incomplete_reason = Some(reason),
             AssistantEvent::MessageStop => {
                 finished = true;
             }
@@ -760,12 +772,20 @@ fn build_assistant_message(
     if blocks.is_empty() {
         return Err(RuntimeError::new("assistant stream produced no content"));
     }
+    if incomplete_reason.is_some()
+        && blocks
+            .iter()
+            .any(|block| matches!(block, ContentBlock::ToolUse { .. }))
+    {
+        return Err(RuntimeError::new("incomplete response contains tool calls"));
+    }
 
-    Ok((
-        ConversationMessage::assistant_with_usage(blocks, usage),
+    Ok(AssembledReply {
+        message: ConversationMessage::assistant_with_usage(blocks, usage),
         usage,
         prompt_cache_events,
-    ))
+        incomplete_reason,
+    })
 }
 
 fn flush_text_block(text: &mut String, blocks: &mut Vec<ContentBlock>) {
@@ -1710,6 +1730,33 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_native_reply_keeps_text_but_cannot_authorize_tools() {
+        let partial = AssistantEvent::Incomplete {
+            reason: "length".into(),
+        };
+        let reply = build_assistant_message(vec![
+            AssistantEvent::TextDelta("prefix".into()),
+            partial.clone(),
+            AssistantEvent::MessageStop,
+        ])
+        .unwrap();
+        assert_eq!(reply.incomplete_reason.as_deref(), Some("length"));
+        assert!(
+            matches!(&reply.message.blocks[..], [ContentBlock::Text { text }] if text == "prefix")
+        );
+        let rejected = build_assistant_message(vec![
+            AssistantEvent::ToolUse {
+                id: "a".into(),
+                name: "read_file".into(),
+                input: "{}".into(),
+            },
+            partial,
+            AssistantEvent::MessageStop,
+        ]);
+        assert!(rejected.is_err());
+    }
+
+    #[test]
     fn build_assistant_message_requires_message_stop_event() {
         // given
         let events = vec![AssistantEvent::TextDelta("hello".to_string())];
@@ -1827,7 +1874,7 @@ mod tests {
 
     #[test]
     fn reasoning_events_preserve_order_without_empty_blocks() {
-        let (message, _, _) = super::build_assistant_message(vec![
+        let message = super::build_assistant_message(vec![
             AssistantEvent::Thinking {
                 thinking: String::new(),
                 signature: None,
@@ -1843,7 +1890,8 @@ mod tests {
             },
             AssistantEvent::MessageStop,
         ])
-        .unwrap();
+        .unwrap()
+        .message;
         assert_eq!(message.blocks.len(), 2);
         assert!(
             matches!(&message.blocks[0], ContentBlock::Thinking { thinking, signature } if thinking == "inspect" && signature.as_deref() == Some("fixture-signature"))

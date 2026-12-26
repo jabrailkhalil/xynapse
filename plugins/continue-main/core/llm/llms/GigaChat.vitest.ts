@@ -85,6 +85,52 @@ function mocked() {
 }
 
 describe("GigaChat streaming and completion contract", () => {
+  test("does not copy transport credentials from a rejected request", async () => {
+    const llm = mocked();
+    llm.request = vi
+      .fn()
+      .mockRejectedValue(new Error("Authorization: Bearer test-access-token"));
+    const failure = chunks(llm);
+    await expect(failure).rejects.toThrow("GigaChat connection failed");
+    await expect(failure).rejects.not.toThrow("test-access-token");
+  });
+
+  test("plain completion omits reasoning and handles comments and multiline data", async () => {
+    const llm = mocked();
+    llm.request = vi.fn(async () =>
+      streamed(
+        'data: {"choices":[{"delta":{"reasoning_content":"analysis"}}]}\n\n' +
+          ': ping\r\ndata: {\r\ndata: "choices":[{"delta":{"content":"Visible"}}]}\r\n\r\n' +
+          event("", "stop") +
+          "data: [DONE]\n" +
+          event("ignored"),
+      ),
+    );
+    expect(
+      await llm._complete("Question", new AbortController().signal, {}),
+    ).toBe("Visible");
+  });
+
+  test("cancellation between buffered events closes the response", async () => {
+    const llm = mocked();
+    const response = streamed(event("first") + event("", "stop"));
+    llm.request = vi.fn(async () => response);
+    const controller = new AbortController();
+    const iterator = llm._streamChat([], controller.signal, {});
+    expect((await iterator.next()).value.content).toBe("first");
+    controller.abort();
+    await expect(iterator.next()).rejects.toMatchObject({ name: "AbortError" });
+    expect(response.destroyed).toBe(true);
+  });
+
+  test("rejects an error reason even if a partial message was received", async () => {
+    const llm = mocked();
+    llm.request = vi.fn(async () =>
+      streamed(event("partial") + event("", "error")),
+    );
+    await expect(chunks(llm)).rejects.toThrow("failed completion");
+  });
+
   for (const [reason, expected] of [
     ["stop", "stop"],
     ["length", "length"],

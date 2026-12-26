@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use telemetry::{AnalyticsEvent, AnthropicRequestProfile, ClientIdentity, SessionTracer};
 
+use super::read_env_non_empty;
 use crate::error::ApiError;
 use crate::http_client::build_http_client_or_default;
 use crate::prompt_cache::{PromptCache, PromptCacheRecord, PromptCacheStats};
@@ -469,7 +470,7 @@ impl AnthropicClient {
     ) -> Result<reqwest::Response, ApiError> {
         let request_url = format!("{}/v1/messages", self.base_url.trim_end_matches('/'));
         let mut request_body = self.request_profile.render_json_body(request)?;
-        strip_unsupported_beta_body_fields(&mut request_body);
+        prepare_anthropic_body(&mut request_body);
         let request_builder = self.build_request(&request_url).json(&request_body);
         request_builder.send().await.map_err(ApiError::from)
     }
@@ -530,7 +531,7 @@ impl AnthropicClient {
             self.base_url.trim_end_matches('/')
         );
         let mut request_body = self.request_profile.render_json_body(request)?;
-        strip_unsupported_beta_body_fields(&mut request_body);
+        prepare_anthropic_body(&mut request_body);
         let response = self
             .build_request(&request_url)
             .json(&request_body)
@@ -738,14 +739,6 @@ fn now_unix_timestamp() -> u64 {
         .map_or(0, |duration| duration.as_secs())
 }
 
-fn read_env_non_empty(key: &str) -> Result<Option<String>, ApiError> {
-    match std::env::var(key) {
-        Ok(value) if !value.is_empty() => Ok(Some(value)),
-        Ok(_) | Err(std::env::VarError::NotPresent) => Ok(super::dotenv_value(key)),
-        Err(error) => Err(ApiError::from(error)),
-    }
-}
-
 #[cfg(test)]
 fn read_api_key() -> Result<String, ApiError> {
     let auth = AuthSource::from_env_or_saved()?;
@@ -814,29 +807,30 @@ impl MessageStream {
     }
 
     pub async fn next_event(&mut self) -> Result<Option<StreamEvent>, ApiError> {
+        let result = self.read_event().await;
+        if result.is_err() {
+            self.done = true;
+        }
+        result
+    }
+
+    async fn read_event(&mut self) -> Result<Option<StreamEvent>, ApiError> {
         loop {
             if let Some(event) = self.pending.pop_front() {
                 self.observe_event(&event);
                 return Ok(Some(event));
             }
 
+            self.parser.check_error()?;
             if self.done {
-                let remaining = self.parser.finish()?;
-                self.pending.extend(remaining);
-                if let Some(event) = self.pending.pop_front() {
-                    return Ok(Some(event));
-                }
                 return Ok(None);
             }
 
             match self.response.chunk().await? {
-                Some(chunk) => {
-                    self.pending.extend(self.parser.push(&chunk)?);
-                }
-                None => {
-                    self.done = true;
-                }
+                Some(chunk) => self.pending.extend(self.parser.push(&chunk)?),
+                None => self.pending.extend(self.parser.finish()?),
             }
+            self.done = self.parser.is_done();
         }
     }
 
@@ -864,6 +858,7 @@ impl MessageStream {
 
 async fn expect_success(response: reqwest::Response) -> Result<reqwest::Response, ApiError> {
     let status = response.status();
+    crate::http_client::check_provider_status(status)?;
     if status.is_success() {
         return Ok(response);
     }
@@ -977,12 +972,28 @@ fn enrich_bearer_auth_error(error: ApiError, auth: &AuthSource) -> ApiError {
     }
 }
 
-/// Remove beta-only body fields that the standard `/v1/messages` and
+/// Remove the local routing prefix and beta-only fields that `/v1/messages` and
 /// `/v1/messages/count_tokens` endpoints reject as `Extra inputs are not
 /// permitted`. The `betas` opt-in is communicated via the `anthropic-beta`
 /// HTTP header on these endpoints, never as a JSON body field.
-fn strip_unsupported_beta_body_fields(body: &mut Value) {
+fn prepare_anthropic_body(body: &mut Value) {
     if let Some(object) = body.as_object_mut() {
+        if let Some(Value::String(model)) = object.get_mut("model") {
+            if let Some(id) = model.strip_prefix("anthropic/") {
+                *model = id.to_owned();
+            }
+        }
+        // The runtime records one message per result. Anthropic expects
+        // parallel tool results together in the next user turn.
+        if let Some(Value::Array(messages)) = object.get_mut("messages") {
+            messages.dedup_by(|later, earlier| {
+                if let (Some(first), Some(next)) = (result_blocks(earlier), result_blocks(later)) {
+                    first.append(next);
+                    return true;
+                }
+                false
+            });
+        }
         object.remove("betas");
         // These fields are OpenAI-compatible only; Anthropic rejects them.
         object.remove("frequency_penalty");
@@ -994,6 +1005,18 @@ fn strip_unsupported_beta_body_fields(body: &mut Value) {
             }
         }
     }
+}
+
+fn result_blocks(message: &mut Value) -> Option<&mut Vec<Value>> {
+    let fields = message.as_object_mut()?;
+    if fields.len() != 2 || fields.get("role")? != "user" {
+        return None;
+    }
+    let blocks = fields.get_mut("content")?.as_array_mut()?;
+    if blocks.is_empty() || blocks.iter().any(|block| block["type"] != "tool_result") {
+        return None;
+    }
+    Some(blocks)
 }
 
 #[derive(Debug, Deserialize)]
@@ -1022,8 +1045,8 @@ mod tests {
         now_unix_timestamp, oauth_token_is_expired, resolve_saved_oauth_token,
         resolve_startup_auth_source, AnthropicClient, AuthSource, OAuthTokenSet,
     };
-    use crate::types::{ContentBlockDelta, MessageRequest};
     use crate::test_env_lock as env_lock;
+    use crate::types::{ContentBlockDelta, MessageRequest};
 
     fn temp_config_home() -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
@@ -1428,6 +1451,30 @@ mod tests {
     }
 
     #[test]
+    fn native_route_groups_parallel_anthropic_results_without_merging_user_text() {
+        let output = |id: &str| {
+            serde_json::json!({
+                "role": "user", "content": [{"type":"tool_result", "tool_use_id":id, "content":id}]
+            })
+        };
+        let text = serde_json::json!({"role":"user", "content":[{"type":"text","text":"keep"}]});
+        let mut body = serde_json::json!({
+            "model":"anthropic/vendor/name",
+            "messages":[output("a"), output("b"), output("c"), text, output("d")],
+        });
+        super::prepare_anthropic_body(&mut body);
+        assert_eq!(body["model"], "vendor/name");
+        let messages = body["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0]["content"].as_array().unwrap().len(), 3);
+        for (i, id) in ["a", "b", "c"].iter().enumerate() {
+            assert_eq!(messages[0]["content"][i]["tool_use_id"], *id);
+        }
+        assert_eq!(messages[1], text);
+        assert_eq!(messages[2], output("d"));
+    }
+
+    #[test]
     fn strip_unsupported_beta_body_fields_removes_betas_array() {
         let mut body = serde_json::json!({
             "model": "xynapse-sonnet-4-6",
@@ -1436,7 +1483,7 @@ mod tests {
             "metadata": {"source": "test"},
         });
 
-        super::strip_unsupported_beta_body_fields(&mut body);
+        super::prepare_anthropic_body(&mut body);
 
         assert!(
             body.get("betas").is_none(),
@@ -1458,7 +1505,7 @@ mod tests {
         });
         let original = body.clone();
 
-        super::strip_unsupported_beta_body_fields(&mut body);
+        super::prepare_anthropic_body(&mut body);
 
         assert_eq!(body, original);
     }
@@ -1474,7 +1521,7 @@ mod tests {
             "stop": ["\n"],
         });
 
-        super::strip_unsupported_beta_body_fields(&mut body);
+        super::prepare_anthropic_body(&mut body);
 
         // temperature is kept (Anthropic supports it)
         assert_eq!(body["temperature"], serde_json::json!(0.7));
@@ -1500,7 +1547,7 @@ mod tests {
             "stop": [],
         });
 
-        super::strip_unsupported_beta_body_fields(&mut body);
+        super::prepare_anthropic_body(&mut body);
 
         assert!(body.get("stop").is_none());
         assert!(
@@ -1531,7 +1578,7 @@ mod tests {
             rendered.get("betas").is_some(),
             "render_json_body still emits betas; the strip helper guards the wire format",
         );
-        super::strip_unsupported_beta_body_fields(&mut rendered);
+        super::prepare_anthropic_body(&mut rendered);
 
         assert!(
             rendered.get("betas").is_none(),

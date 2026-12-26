@@ -8,6 +8,7 @@ import {
   didBvcCritiqueImprove,
   evaluateBvcCritique,
 } from "./policy.js";
+import { selectBvcPlan } from "./pairwisePlans.js";
 import {
   DEFAULT_ROLE_PROMPT,
   PHASE1_SUFFIX,
@@ -59,8 +60,33 @@ function resolveOptions(options: BvcOptions = {}, roles: number) {
     throw new RangeError("requireConfirmedSynthesis must be a boolean");
   }
   const mode = options.mode ?? "council";
-  if (!["council", "adaptive", "single", "fixed"].includes(mode))
+  if (
+    ![
+      "council",
+      "adaptive",
+      "single",
+      "fixed",
+      "pairwise",
+      "first-valid",
+    ].includes(mode)
+  )
     throw new RangeError("Invalid BVC mode");
+  if (mode === "pairwise" && (roles < 2 || roles > 4))
+    throw new RangeError("Pairwise BVC needs 2–4 independent proposal roles");
+  if (mode === "first-valid" && options.pairwiseObjective !== undefined)
+    throw new RangeError("First-valid selection makes no comparisons");
+  if (
+    options.pairwiseObjective !== undefined &&
+    !["calls", "prompt", "coverage", "guarded", "known"].includes(
+      options.pairwiseObjective,
+    )
+  )
+    throw new RangeError("Invalid pairwise cost objective");
+  if (
+    options.normalizeProposalHeadings !== undefined &&
+    typeof options.normalizeProposalHeadings !== "boolean"
+  )
+    throw new TypeError("normalizeProposalHeadings must be boolean");
   const maxCritiqueRounds = numberOption(
     options.maxCritiqueRounds,
     1,
@@ -74,12 +100,18 @@ function resolveOptions(options: BvcOptions = {}, roles: number) {
     throw new RangeError("tauCrit must be at least tauVote");
   return {
     mode,
+    pairwiseObjective: options.pairwiseObjective ?? "calls",
+    normalizeProposalHeadings: options.normalizeProposalHeadings ?? false,
     requireConfirmedSynthesis: options.requireConfirmedSynthesis ?? false,
     maxCritiqueRounds,
     maxCalls: numberOption(
       options.maxCalls,
-      roles * (maxCritiqueRounds + 1) + 1,
-      1,
+      mode === "pairwise"
+        ? roles * roles
+        : mode === "first-valid"
+          ? roles
+          : roles * (maxCritiqueRounds + 1) + 1,
+      mode === "pairwise" ? roles : 1,
       256,
       true,
     ),
@@ -238,8 +270,9 @@ function roleMessages(
 ): PreparedPrompt {
   const prompt =
     role.systemPrompt ??
-    ROLE_PROMPTS[role.name] ??
-    DEFAULT_ROLE_PROMPT.replace("{name}", role.name);
+    (Object.hasOwn(ROLE_PROMPTS, role.name)
+      ? ROLE_PROMPTS[role.name]
+      : DEFAULT_ROLE_PROMPT.replace("{name}", () => role.name));
   const base: BvcMessage[] = [
     {
       role: "system",
@@ -279,11 +312,17 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
     input.roles.length > 8
   )
     throw new RangeError("BVC requires 1–8 roles");
+  if (typeof input.adapter?.stream !== "function")
+    throw new TypeError("BVC requires an adapter with a stream method");
   const names = new Set<string>();
-  const roles = input.roles.map((role) => {
+  const roles = Array.from(input.roles, (role) => {
     if (
-      !role.name?.trim() ||
-      !role.modelId?.trim() ||
+      typeof role?.name !== "string" ||
+      !role.name.trim() ||
+      typeof role.modelId !== "string" ||
+      !role.modelId.trim() ||
+      (role.systemPrompt !== undefined &&
+        typeof role.systemPrompt !== "string") ||
       names.has(role.name.trim())
     )
       throw new Error(
@@ -300,14 +339,20 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
     ...roles[0],
     modelId: input.synthesisModelId ?? roles[0].modelId,
   };
-  if (!synthesisRole.modelId.trim())
+  if (
+    typeof synthesisRole.modelId !== "string" ||
+    !synthesisRole.modelId.trim()
+  )
     throw new Error("A synthesis modelId is required");
   const history: HistoryEntry[] = [];
   const calls: BvcCallRecord[] = [];
   let callsUsed = 0;
   let critiqueRounds = 0;
   let disagreement: BvcResult["disagreement"];
-  let route: BvcResult["route"] = "council";
+  let route: BvcResult["route"] =
+    options.mode === "pairwise" || options.mode === "first-valid"
+      ? options.mode
+      : "council";
   let reason = "explicit council request";
 
   function result(
@@ -316,7 +361,12 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
     plan?: string,
   ): BvcResult {
     return {
-      policyVersion: "bvc-portable-v1",
+      policyVersion:
+        options.mode === "pairwise"
+          ? "bvc-pairwise-v1"
+          : options.mode === "first-valid"
+            ? "bvc-first-valid-v1"
+            : "bvc-portable-v1",
       status,
       route,
       reason: detail,
@@ -374,7 +424,7 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
     let content = "";
     if (record.inputChars > options.maxPromptChars) {
       record.status = "input_limit";
-      yield { type: "call_end", call: record };
+      yield { type: "call_end", call: { ...record } };
       return { content, call: record };
     }
     const controller = new AbortController();
@@ -383,10 +433,19 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
     if (input.signal?.aborted) parentAbort();
     let timedOut = false;
     const started = Date.now();
-    const timer = setTimeout(() => {
+    const expire = () => {
       timedOut = true;
       controller.abort();
-    }, options.callTimeoutMs);
+    };
+    const timer = setTimeout(expire, options.callTimeoutMs);
+    const checkDeadline = () => {
+      if (
+        !controller.signal.aborted &&
+        Date.now() - started >= options.callTimeoutMs
+      )
+        expire();
+      if (controller.signal.aborted) throw new Error("BVC request interrupted");
+    };
     let rejectAbort: (() => void) | undefined;
     const interrupted = new Promise<never>((_, reject) => {
       rejectAbort = () => reject(new Error("BVC request interrupted"));
@@ -405,7 +464,7 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
         round,
         index: record.index,
       };
-      if (controller.signal.aborted) throw new Error("Cancelled");
+      checkDeadline();
       if (callsUsed >= options.maxCalls)
         throw new Error("Call budget exhausted");
       callsUsed++;
@@ -420,21 +479,36 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
           signal: controller.signal,
         })
         [Symbol.asyncIterator]();
-      while (true) {
-        if (controller.signal.aborted)
-          throw new Error("BVC request interrupted");
+      for (let chunks = 0; ; chunks++) {
+        // A provider can yield an endless stream of already resolved
+        // promises. Let cancellation and timer callbacks run as well.
+        if (chunks && chunks % 128 === 0)
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        checkDeadline();
         const chunk = await Promise.race([iterator.next(), interrupted]);
-        if (controller.signal.aborted)
-          throw new Error("BVC request interrupted");
+        checkDeadline();
         if (chunk.done) break;
         const value = chunk.value;
+        // Adapters may be plain JavaScript. Never let implicit string
+        // conversion of arrays or objects bypass the response cap.
+        if (
+          !value ||
+          typeof value !== "object" ||
+          Array.isArray(value) ||
+          (value.text !== undefined && typeof value.text !== "string")
+        )
+          throw new TypeError("Invalid BVC provider chunk");
         if (
           value.usage &&
           [value.usage.inputTokens, value.usage.outputTokens].every(
-            (n) => Number.isFinite(n) && n >= 0,
+            (n) => Number.isSafeInteger(n) && n >= 0,
           )
         ) {
           record.usage = { ...value.usage };
+        }
+        if (value.text && record.finishReason === "stop") {
+          // A previous stop cannot confirm text appended after it.
+          record.finishReason = "unknown";
         }
         if (
           value.finishReason &&
@@ -479,7 +553,13 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
       }
       record.elapsedMs = Date.now() - started;
     }
-    yield { type: "call_end", call: record };
+    yield {
+      type: "call_end",
+      call: {
+        ...record,
+        ...(record.usage ? { usage: { ...record.usage } } : {}),
+      },
+    };
     return {
       content: record.status === "complete" ? content : "",
       call: record,
@@ -602,6 +682,53 @@ export async function* runBvc(input: BvcInput): AsyncGenerator<BvcEvent> {
     yield {
       type: "complete",
       result: result("cancelled", "cancelled before the first call"),
+    };
+    return;
+  }
+  if (options.mode === "pairwise" || options.mode === "first-valid") {
+    const selection = {
+      task: input.task,
+      context,
+      judge: synthesisRole,
+      roles,
+      options,
+      history,
+      signal: input.signal,
+      callsUsed: () => callsUsed,
+      callModel,
+    };
+    yield {
+      type: "route",
+      route,
+      reason:
+        options.mode === "first-valid"
+          ? "first confirmed, structurally valid proposal in role order"
+          : "independent plans and order-balanced pairwise selection",
+    };
+    const { trace, plan, reason } = yield* selectBvcPlan(selection);
+    const status = input.signal?.aborted
+      ? "cancelled"
+      : plan
+        ? "planned"
+        : "failed";
+    yield {
+      type: "complete",
+      result: {
+        ...result(status, reason, status === "planned" ? plan : undefined),
+        ...(options.mode === "first-valid"
+          ? {
+              firstValid: {
+                excluded: trace.excluded,
+                ...(trace.normalizedRoles
+                  ? { normalizedRoles: trace.normalizedRoles }
+                  : {}),
+                ...(status === "planned"
+                  ? { selectedRole: trace.candidates[0].roles[0] }
+                  : {}),
+              },
+            }
+          : { pairwise: trace }),
+      },
     };
     return;
   }

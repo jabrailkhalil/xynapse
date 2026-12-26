@@ -248,70 +248,71 @@ export function toFimBody(
   } as any;
 }
 
-export function fromChatResponse(response: ChatCompletion): ChatMessage[] {
-  const messages: ChatMessage[] = [];
-  const message = response.choices[0].message as ChatCompletionMessage & {
-    reasoning?: string;
-    reasoning_content?: string;
-    reasoning_details?: {
-      signature?: string;
-      [key: string]: any;
-    }[];
+type ReasoningFields = {
+  reasoning?: string;
+  reasoning_content?: string;
+  reasoning_details?: ThinkingChatMessage["reasoning_details"];
+};
+type AssistantPayload = (
+  | ChatCompletionMessage
+  | ChatCompletionChunk.Choice.Delta
+) &
+  ReasoningFields;
+
+function reasoningMessage(
+  value?: AssistantPayload,
+): ThinkingChatMessage | undefined {
+  const content = value?.reasoning_content || value?.reasoning || "";
+  const details = value?.reasoning_details;
+  if (!content && !details?.length) return;
+  return {
+    role: "thinking",
+    content,
+    ...(details?.length && { reasoning_details: details }),
+    ...(details?.[0]?.signature && { signature: details[0].signature }),
   };
-  const finishReason = message.refusal
-    ? "refusal"
-    : response.choices[0].finish_reason;
-  const metadata = finishReason ? { finishReason } : undefined;
-  const usage = fromChatUsage(response.usage);
+}
 
-  // Check for reasoning content first (similar to fromChatCompletionChunk)
-  if (message.reasoning_content || message.reasoning) {
-    const thinkingMessage: ChatMessage = {
-      role: "thinking",
-      content: (message as any).reasoning_content || (message as any).reasoning,
-    };
-
-    // Preserve reasoning_details if present
-    if (message.reasoning_details) {
-      thinkingMessage.reasoning_details = message.reasoning_details;
-      // Extract signature from reasoning_details if available
-      if (message.reasoning_details[0]?.signature) {
-        thinkingMessage.signature = message.reasoning_details[0].signature;
-      }
+function assistantMessage(
+  value: AssistantPayload | undefined,
+  finishReason: string | null | undefined,
+  usage: Usage | undefined,
+): AssistantChatMessage {
+  const reason = value?.refusal ? "refusal" : finishReason;
+  const message: AssistantChatMessage = {
+    role: "assistant",
+    content: value?.refusal || value?.content || "",
+    metadata: reason ? { finishReason: reason } : undefined,
+    usage,
+  };
+  if (!value?.refusal && value?.tool_calls?.length) {
+    const toolCalls: ToolCallDelta[] = [];
+    for (const call of value.tool_calls) {
+      // Streaming argument fragments can omit id, name and type.
+      if (call.type && call.type !== "function") continue;
+      toolCalls.push({
+        id: call.id,
+        type: "function",
+        function: {
+          name: call.function?.name,
+          arguments: call.function?.arguments,
+        },
+      });
     }
-
-    messages.push(thinkingMessage);
+    if (toolCalls.length) message.toolCalls = toolCalls;
   }
+  return message;
+}
 
-  // Then add the assistant message
-  const toolCall = message.tool_calls?.[0];
-  if (toolCall) {
-    messages.push({
-      role: "assistant",
-      content: "",
-      metadata,
-      usage,
-      toolCalls: message.tool_calls
-        ?.filter((tc) => !tc.type || tc.type === "function")
-        .map((tc) => ({
-          id: tc.id,
-          type: "function" as const,
-          function: {
-            name: (tc as any).function?.name,
-            arguments: (tc as any).function?.arguments,
-          },
-        })),
-    });
-  } else {
-    messages.push({
-      role: "assistant",
-      content: message.refusal || message.content || "",
-      metadata,
-      usage,
-    });
-  }
-
-  return messages;
+export function fromChatResponse(response: ChatCompletion): ChatMessage[] {
+  const { message, finish_reason } = response.choices[0];
+  const reasoning = reasoningMessage(message);
+  const assistant = assistantMessage(
+    message,
+    finish_reason,
+    fromChatUsage(response.usage),
+  );
+  return reasoning ? [reasoning, assistant] : [assistant];
 }
 
 function fromChatUsage(
@@ -341,79 +342,85 @@ function fromChatUsage(
 export function fromChatCompletionChunk(
   chunk: ChatCompletionChunk,
 ): ChatMessage | undefined {
-  const finishReason = chunk.choices?.[0]?.finish_reason;
-  const usage = fromChatUsage(chunk.usage);
-  const delta = chunk.choices?.[0]?.delta as
-    | (ChatCompletionChunk.Choice.Delta & {
-        reasoning?: string;
-        reasoning_content?: string;
-        reasoning_details?: {
-          signature?: string;
-        }[];
-      })
-    | undefined;
-  const metadata = delta?.refusal
-    ? { finishReason: "refusal" }
-    : finishReason
-      ? { finishReason }
-      : undefined;
+  const choice = chunk.choices?.[0];
+  const message = assistantMessage(
+    choice?.delta,
+    choice?.finish_reason,
+    fromChatUsage(chunk.usage),
+  );
+  if (message.content || message.toolCalls) return message;
 
-  if (delta?.refusal) {
-    return { role: "assistant", content: delta.refusal, metadata, usage };
-  } else if (delta?.content) {
-    return {
-      role: "assistant",
-      content: delta.content,
-      metadata,
-      usage,
-    };
-  } else if (delta?.tool_calls) {
-    const toolCalls = delta?.tool_calls
-      .filter((tool_call) => !tool_call.type || tool_call.type === "function")
-      .map((tool_call) => ({
-        id: tool_call.id,
-        type: "function" as const,
-        function: {
-          name: (tool_call as any).function?.name,
-          arguments: (tool_call as any).function?.arguments,
-        },
-      }));
+  const reasoning = reasoningMessage(choice?.delta);
+  if (reasoning) {
+    return { ...reasoning, usage: message.usage, metadata: message.metadata };
+  }
+  if (message.metadata || message.usage) return message;
+}
 
-    if (toolCalls.length > 0) {
-      return {
-        role: "assistant",
-        content: "",
-        toolCalls,
-        metadata,
-        usage,
-      };
+/** Preserve both roles when a compatible server combines them in one delta. */
+export function* chatCompletionMessages(
+  chunk: ChatCompletionChunk,
+): Generator<ChatMessage> {
+  const message = fromChatCompletionChunk(chunk);
+  if (!message) return;
+  if (message.role === "assistant") {
+    const reasoning = reasoningMessage(chunk.choices?.[0]?.delta);
+    if (reasoning) yield reasoning;
+  }
+  yield message;
+}
+
+/**
+ * Scope tool identifiers to one response. OpenAI-compatible servers may
+ * send the id only on the first fragment and interleave subsequent deltas.
+ * The UI indexes calls by id and must never guess between multiple tools.
+ */
+export function createChatCompletionConverter() {
+  const ids = new Map<number, string>();
+  const indices = new Map<string, number>();
+  const known = new Set<string>();
+
+  return function* convert(chunk: ChatCompletionChunk): Generator<ChatMessage> {
+    const choice = chunk.choices?.[0];
+    const calls = choice?.delta?.tool_calls;
+    if (!calls?.length) {
+      yield* chatCompletionMessages(chunk);
+      return;
     }
-  } else if (
-    delta?.reasoning_content ||
-    delta?.reasoning ||
-    delta?.reasoning_details?.length
-  ) {
-    const message: ThinkingChatMessage = {
-      role: "thinking",
-      content: delta.reasoning_content || delta.reasoning || "",
-      signature: delta?.reasoning_details?.[0]?.signature,
-      reasoning_details: delta?.reasoning_details as any[],
-      metadata,
-      usage,
-    };
-    return message;
-  }
-
-  if (finishReason || usage) {
-    return {
-      role: "assistant",
-      content: "",
-      metadata,
-      usage,
-    };
-  }
-
-  return undefined;
+    if (chunk.choices.length !== 1)
+      throw new Error("Ambiguous tool calls across completion choices");
+    const normalized = calls.map((call) => {
+      const { index } = call;
+      if (index != null && (!Number.isSafeInteger(index) || index < 0))
+        throw new Error("Invalid tool call index");
+      const id =
+        call.id ||
+        (index != null
+          ? ids.get(index)
+          : known.size === 1 && calls.length === 1
+            ? known.values().next().value
+            : undefined);
+      if (typeof id !== "string" || !id.trim())
+        throw new Error("Tool call fragment has no matching identifier");
+      if (index != null) {
+        if (
+          (ids.has(index) && ids.get(index) !== id) ||
+          (indices.has(id) && indices.get(id) !== index)
+        )
+          throw new Error("Inconsistent tool call identifiers");
+        ids.set(index, id);
+        indices.set(id, index);
+      }
+      known.add(id);
+      return { ...call, id };
+    });
+    yield* chatCompletionMessages({
+      ...chunk,
+      choices: [
+        { ...choice, delta: { ...choice.delta, tool_calls: normalized } },
+      ],
+    });
+  };
 }
 
 function handleTextDeltaEvent(
@@ -645,30 +652,35 @@ function handleResponsesStreamEvent(
   return undefined;
 }
 
+function responseFinishReason(response: OpenAIResponse, status?: string) {
+  if (status === "failed" || status === "cancelled") return "error";
+  if (status === "incomplete") {
+    const reason = response.incomplete_details?.reason;
+    if (reason === "max_output_tokens") return "length";
+    if (reason === "content_filter") return "content_filter";
+    return "incomplete";
+  }
+  if (
+    response.output?.some(
+      (item) =>
+        item.type === "message" &&
+        Array.isArray(item.content) &&
+        item.content.some((part) => part.type === "refusal"),
+    )
+  )
+    return "refusal";
+  if (status !== "completed") return;
+  // Responses reports the request status separately from function calls.
+  return response.output?.some((item) => item.type === "function_call")
+    ? "tool_calls"
+    : "stop";
+}
+
 function responsesCompletionMetadata(
   response: OpenAIResponse,
   status: string | undefined = response.status,
 ): AssistantChatMessage {
-  const refusal = response.output?.some(
-    (item) =>
-      item.type === "message" &&
-      item.content.some((part) => part.type === "refusal"),
-  );
-  const incompleteReason = response.incomplete_details?.reason;
-  const finishReason =
-    status === "failed" || status === "cancelled"
-      ? "error"
-      : status === "incomplete"
-        ? incompleteReason === "max_output_tokens"
-          ? "length"
-          : incompleteReason === "content_filter"
-            ? "content_filter"
-            : "incomplete"
-        : refusal
-          ? "refusal"
-          : status === "completed"
-            ? "stop"
-            : undefined;
+  const finishReason = responseFinishReason(response, status);
   const rawUsage = response.usage;
   return {
     role: "assistant",
@@ -750,7 +762,15 @@ function handleResponsesFinal(
         let text = "";
         if (Array.isArray(item.content)) {
           text = (item.content as any[])
-            .map((c) => (typeof c?.text === "string" ? c.text : ""))
+            .map((part) => {
+              if (
+                part?.type === "refusal" &&
+                typeof part.refusal === "string"
+              ) {
+                return part.refusal;
+              }
+              return typeof part?.text === "string" ? part.text : "";
+            })
             .join("");
         } else if (typeof item.content === "string") {
           text = item.content;
@@ -931,22 +951,23 @@ export function toResponsesInput(messages: ChatMessage[]): ResponseInput {
         const respId = msg.metadata?.responsesOutputItemId as
           | string
           | undefined;
-        const toolCalls = msg.toolCalls as ToolCallDelta[] | undefined;
-
-        if (respId && Array.isArray(toolCalls) && toolCalls.length > 0) {
-          // Emit full function_call output item
-          const tc = toolCalls[0];
-          const name = tc?.function?.name as string | undefined;
-          const args = tc?.function?.arguments as string | undefined;
-          const call_id = tc?.id as string | undefined;
-          const functionCallItem: ResponseFunctionToolCall = {
-            id: respId,
-            type: "function_call",
-            name: name || "",
-            arguments: typeof args === "string" ? args : "{}",
-            call_id: call_id || respId,
-          };
-          input.push(functionCallItem);
+        if (msg.toolCalls?.length) {
+          // A Chat Completions message may contain both prose and several
+          // calls, while Responses represents each as a separate input item.
+          if (text) pushMessage("assistant", text);
+          for (const [index, call] of msg.toolCalls.entries()) {
+            const id = index === 0 ? respId : undefined;
+            const callId = call.id || id;
+            if (!callId || !call.function?.name) continue;
+            const item: ResponseFunctionToolCall = {
+              ...(id && { id }),
+              type: "function_call",
+              name: call.function.name,
+              arguments: call.function.arguments ?? "{}",
+              call_id: callId,
+            };
+            input.push(item);
+          }
         } else if (respId) {
           // Emit full assistant output message item
           const outputMessageItem: ResponseOutputMessage = {

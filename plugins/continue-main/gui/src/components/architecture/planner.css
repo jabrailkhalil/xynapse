@@ -1,0 +1,662 @@
+@import "./welcome.css";
+@import "./graph.css";
+@import "./replay.css";
+
+.bvc-theme {
+  --ap-bg: color-mix(
+    in srgb,
+    var(--vscode-editor-background, #10141b) 86%,
+    #102136
+  );
+  --ap-text: var(--vscode-editor-foreground, #edf3fc);
+  --ap-line: color-mix(in srgb, var(--ap-text) 14%, transparent);
+  --ap-mute: color-mix(in srgb, var(--ap-text) 74%, var(--ap-bg));
+  --ap-surface: color-mix(in srgb, var(--ap-text) 4%, var(--ap-bg));
+  --ap-hover: color-mix(in srgb, var(--ap-text) 8%, var(--ap-bg));
+  --ap-focus: #78ebcc;
+  --ap-on: #09342c;
+  --ap-blue: #80b7ff;
+  --ap-purple: #c4b1ff;
+  --ap-warn: #f5bf75;
+  --ap-tint: color-mix(in srgb, var(--ap-focus) 9%, var(--ap-bg));
+  --ap-focus-line: color-mix(in srgb, var(--ap-focus) 52%, transparent);
+  --ap-soft: color-mix(in srgb, var(--ap-purple) 10%, var(--ap-bg));
+  --ap-radius: 12px;
+  --ap-unit: clamp(12px, 4vw, 22px);
+  --ap-font: var(--vscode-font-family, "Segoe UI", sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+:is(.vscode-light, .vscode-high-contrast-light, .xy-paper) .bvc-theme {
+  --ap-bg: color-mix(
+    in srgb,
+    var(--vscode-editor-background, #fff) 94%,
+    #9fb5cd
+  );
+  --ap-text: var(--vscode-editor-foreground, #152235);
+  --ap-focus: #00775e;
+  --ap-blue: #1557a8;
+  --ap-purple: #6949b8;
+  --ap-on: white;
+  --ap-warn: #8a4904;
+}
+.bvc-theme,
+.bvc-theme * {
+  box-sizing: border-box;
+}
+.bvc-theme :is(button, input, textarea, select, summary):focus-visible,
+.arch-open:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, var(--ap-focus));
+  outline-offset: 3px;
+}
+.arch-open.bvc-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  line-height: 1.28;
+  border: 1px solid color-mix(in srgb, var(--ap-focus) 27%, transparent);
+  background: var(--ap-tint);
+  color: var(--ap-focus);
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.arch-open:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.arch-open:hover:enabled {
+  border-color: var(--ap-focus-line);
+  background: var(--ap-hover);
+}
+.arch-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  color: var(--ap-text);
+  background: var(--ap-bg);
+  width: min(716px, calc(100vw - 20px));
+  min-width: 0;
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--ap-line);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px #0005, 0 2px 6px #0002;
+  font: 13px/1.5 var(--ap-font);
+  overflow-wrap: anywhere;
+  text-align: left;
+  isolation: isolate;
+}
+.arch-modal[open] {
+  display: flex;
+  flex-direction: column;
+  animation: xy-enter 0.18s ease-out;
+}
+.arch-modal::backdrop {
+  background: #070b12a6;
+  backdrop-filter: blur(4px);
+}
+@keyframes xy-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.arch-modal :is(h2, h3, p, pre, fieldset, button) {
+  margin: 0;
+}
+.arch-modal :is(h2, h3) {
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  color: var(--ap-text);
+  line-height: 1.35;
+}
+.arch-modal h2 {
+  font-size: 17px;
+}
+.arch-modal h3 {
+  font-size: 14px;
+}
+.arch-modal p {
+  white-space: pre-wrap;
+}
+.arch-modal :is(button, summary, h3, h2, .xy-info, .arch-warn) svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.7;
+}
+.arch-modal :where(header, footer, .arch-scroll) {
+  padding: var(--ap-unit);
+}
+.arch-modal :is(header, footer) {
+  flex: none;
+}
+.arch-modal header {
+  background: radial-gradient(
+      ellipse at 2% -90%,
+      var(--ap-tint) 0%,
+      transparent 72%
+    ),
+    var(--ap-bg);
+  border-bottom: 1px solid var(--ap-line);
+  padding-block: 14px 0;
+}
+.arch-modal footer {
+  border-top: 1px solid var(--ap-line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 40dvh;
+  overflow: auto;
+  background: var(--ap-surface);
+  padding-block: 13px;
+}
+.arch-modal .arch-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ap-line) transparent;
+}
+.arch-modal fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.arch-modal .arch-between,
+.arch-modal .xy-side-label,
+.arch-modal .xy-brief-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 7px;
+}
+.arch-modal
+  :is(.arch-meta, .arch-muted, small, summary, .xy-brief-title > span) {
+  color: var(--ap-mute);
+  font-size: 12px;
+}
+.arch-modal .arch-meta {
+  flex-wrap: nowrap;
+  gap: 2px 10px;
+}
+.arch-modal .arch-meta > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.arch-modal .xy-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arch-modal .arch-meta b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.arch-modal .arch-warn {
+  color: var(--ap-warn);
+  font-size: 12px;
+}
+.arch-modal .xy-offline {
+  color: var(--ap-text);
+  background: var(--ap-tint);
+  border-left: 2px solid var(--ap-focus);
+  border-radius: 0 7px 7px 0;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.arch-modal :is(button, select) {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  padding: 8px 11px;
+  background: var(--ap-surface);
+  color: var(--ap-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--ap-line);
+  border-radius: 8px;
+  white-space: normal;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.arch-modal select {
+  background: var(--ap-surface);
+  color: var(--ap-text);
+  text-align: left;
+}
+.arch-modal button:hover:enabled {
+  border-color: var(--ap-focus-line);
+  background: var(--ap-hover);
+}
+.arch-modal button:disabled,
+.arch-modal select:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.arch-modal :is(.arch-main, .xy-compare),
+.arch-modal :is(.arch-main, .xy-compare):hover:enabled {
+  background: var(--ap-focus);
+  color: var(--ap-on);
+  font-size: 13px;
+  font-weight: 650;
+  padding: 11px 13px;
+  border-color: transparent;
+  border-radius: 9px;
+}
+.arch-modal .xy-compare {
+  padding: 8px 11px;
+  font-size: 12px;
+}
+.arch-modal :is(.xy-compare, .arch-main):hover:enabled {
+  filter: brightness(1.06);
+}
+.arch-modal .xy-compare:hover:enabled {
+  padding: 8px 11px;
+  font-size: 12px;
+}
+.arch-modal .arch-main:disabled {
+  background: var(--ap-hover);
+  color: var(--ap-mute);
+  opacity: 0.84;
+}
+.arch-modal :is(header h2, .xy-heading) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.arch-modal .xy-heading > svg {
+  color: var(--ap-focus);
+  width: 18px;
+  height: 18px;
+}
+.xy-glyph,
+.xy-try-icon {
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  background: var(--ap-tint);
+  border-radius: 10px;
+  color: var(--ap-focus);
+}
+.arch-modal .xy-glyph svg {
+  width: 19px;
+  height: 19px;
+}
+.xy-led {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ap-focus);
+  box-shadow: 0 0 0 3px var(--ap-tint);
+  flex: none;
+  margin-inline-start: 3px;
+}
+.xy-led[data-active="false"] {
+  background: var(--ap-mute);
+  box-shadow: none;
+}
+.arch-modal button.xy-close {
+  background: none;
+  border-color: transparent;
+  padding: 7px;
+  color: var(--ap-mute);
+}
+.arch-modal .xy-close svg {
+  width: 18px;
+  height: 18px;
+}
+.arch-modal nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.arch-modal nav button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 9px 1px;
+  background: none;
+  color: var(--ap-mute);
+  font-size: 12px;
+}
+.arch-modal nav button[aria-current] {
+  color: var(--ap-focus);
+  border-color: var(--ap-focus);
+  font-weight: 600;
+}
+.arch-modal nav button span {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 650;
+  background: var(--ap-hover);
+  color: var(--ap-text);
+}
+.arch-modal nav button span svg {
+  width: 13px;
+  height: 13px;
+}
+.arch-modal nav button[data-done="true"] span {
+  background: var(--ap-tint);
+  color: var(--ap-focus);
+}
+.arch-modal nav button[aria-current] span {
+  background: var(--ap-focus);
+  color: var(--ap-on);
+}
+.arch-modal label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 550;
+}
+.arch-modal :is(textarea, pre) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--ap-line);
+  border-radius: 9px;
+  background: var(--ap-surface);
+  color: var(--ap-text);
+  padding: 12px;
+  font: 400 13px/1.5 var(--ap-font);
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.arch-modal textarea::placeholder {
+  color: color-mix(in srgb, var(--ap-mute) 83%, transparent);
+}
+.arch-modal textarea:focus {
+  border-color: var(--ap-focus);
+  outline: 2px solid var(--ap-tint);
+  outline-offset: 0;
+}
+.arch-modal pre {
+  font: 12px/1.65 var(--vscode-editor-font-family, monospace);
+  resize: none;
+  user-select: text;
+}
+.arch-modal .arch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: end;
+}
+.arch-modal .arch-actions > button svg {
+  width: 15px;
+  height: 15px;
+}
+.arch-modal .xy-brief-title h3 {
+  font-size: 16px;
+}
+.arch-modal .xy-brief-title > span {
+  font-size: 11px;
+}
+.arch-modal .xy-brief-tools {
+  margin-top: -6px;
+}
+.arch-modal .xy-brief-tools button {
+  border: 0;
+  padding: 5px 7px;
+  background: var(--ap-surface);
+  font-size: 11.6px;
+}
+.arch-modal .xy-brief-tools button svg {
+  color: var(--ap-mute);
+}
+.arch-modal .xy-side-label {
+  font-size: 13px;
+}
+.arch-modal .xy-side-label small {
+  font-weight: 400;
+}
+.arch-modal .xy-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  line-height: 1.5;
+}
+.arch-modal .xy-info svg {
+  color: var(--ap-focus);
+}
+.arch-modal button.xy-try {
+  gap: 12px;
+  padding: 13px;
+  justify-content: flex-start;
+  text-align: left;
+  background: var(--ap-soft);
+  border-color: color-mix(in srgb, var(--ap-purple) 18%, transparent);
+  border-radius: 12px;
+}
+.arch-modal .xy-try b {
+  font-weight: 600;
+  font-size: 13px;
+}
+.arch-modal .xy-try small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.arch-modal .xy-try-icon {
+  background: color-mix(in srgb, var(--ap-purple) 18%, transparent);
+  color: var(--ap-purple);
+}
+.arch-modal .xy-try > svg {
+  margin-left: auto;
+  color: var(--ap-purple);
+}
+.arch-modal :is(input[type="checkbox"], input[type="radio"]) {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--ap-focus);
+  cursor: pointer;
+}
+.arch-modal summary {
+  cursor: pointer;
+  user-select: none;
+  line-height: 1.5;
+}
+.arch-modal summary svg {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 4px 2px 1px;
+}
+.arch-modal summary:hover {
+  color: var(--ap-text);
+}
+.arch-modal details[open] > * + *,
+.arch-modal .arch-deps label {
+  margin-top: 8px;
+}
+.arch-modal details[open] > p {
+  font-size: 12px;
+}
+.arch-modal details {
+  min-width: 0;
+}
+@media (max-width: 365px) {
+  .arch-modal {
+    width: calc(100vw - 12px);
+    max-height: calc(100dvh - 14px);
+    border-radius: 13px;
+  }
+  .arch-modal nav button {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .arch-modal nav button span {
+    width: 16px;
+    height: 16px;
+  }
+  .arch-modal .xy-brief-title h3 {
+    font-size: 14px;
+  }
+  .arch-modal .xy-brief-title > span {
+    font-size: 10px;
+  }
+  .arch-modal :is(header, footer) {
+    padding-block: 10px;
+  }
+  .arch-modal header {
+    padding-bottom: 0;
+  }
+  .arch-modal :is(textarea, pre) {
+    padding: 9px;
+  }
+}
+@media (max-height: 500px) {
+  .arch-modal {
+    max-height: calc(100dvh - 8px);
+  }
+  .arch-modal :where(header, footer, .arch-scroll) {
+    padding: 7px 10px;
+  }
+  .arch-modal header {
+    padding-bottom: 0;
+  }
+  .arch-modal .arch-meta {
+    margin: 0;
+  }
+  .arch-modal nav button {
+    padding: 5px 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bvc-theme,
+  .bvc-theme * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+:is(.vscode-high-contrast, .vscode-high-contrast-light) .bvc-theme {
+  --ap-line: var(--vscode-contrastBorder, currentColor);
+  --ap-mute: var(--ap-text);
+}
+
+.arch-modal header {
+  padding-bottom: 0;
+}
+.arch-modal .xy-resources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 12px;
+  border-top: 1px solid var(--ap-line);
+}
+.arch-modal .xy-decision:focus-visible {
+  outline: 2px solid var(--ap-focus-line);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+.arch-modal .xy-goals textarea {
+  field-sizing: content;
+  min-height: 59px;
+  max-height: 150px;
+  resize: vertical;
+  padding: 9px 10px;
+}
+.arch-modal button.xy-jump {
+  color: var(--ap-focus);
+  background: var(--ap-tint);
+  border-color: var(--ap-focus-line);
+  font-weight: 600;
+}
+.arch-modal button.xy-jump:hover {
+  background: var(--ap-focus);
+  color: var(--ap-on);
+}
+.arch-modal button.xy-jump svg {
+  transform: rotate(90deg);
+}
+.arch-modal footer:has(.xy-jump) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.arch-modal footer:has(.xy-jump) > :not(button) {
+  grid-column: 1/-1;
+}
+.arch-modal footer:has(.xy-jump) button {
+  padding: 9px 6px;
+  font-size: 12px;
+}
+.arch-modal header .arch-meta {
+  margin: 6px 0;
+}
+.arch-modal .xy-goals {
+  gap: 9px;
+}
+.arch-modal[data-page="plan"] fieldset {
+  gap: 11px;
+}
+@media (max-width: 385px) {
+  .arch-modal footer:has(.xy-jump) button {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .arch-modal footer:has(.xy-jump) svg {
+    display: none;
+  }
+}
+
+/* Keep controls and the selected option distinct in both VS Code contrast themes. */
+:is(.vscode-high-contrast, .vscode-high-contrast-light) .bvc-theme {
+  --ap-bg: var(--vscode-editor-background, Canvas);
+  --ap-focus: var(--vscode-textLink-foreground, var(--ap-text));
+  --ap-on: var(--ap-bg);
+  --ap-focus-line: var(--ap-focus);
+}
+:is(.vscode-high-contrast, .vscode-high-contrast-light)
+  .bvc-theme :is(button, textarea, select, .arch-radio) {
+  border: 1px solid var(--ap-line);
+}
+:is(.vscode-high-contrast, .vscode-high-contrast-light)
+  .bvc-theme :is(button, select):disabled {
+  opacity: 1;
+  color: var(--vscode-disabledForeground, var(--ap-mute));
+  background: var(--ap-bg);
+  border-style: dashed;
+}
+:is(.vscode-high-contrast, .vscode-high-contrast-light)
+  .bvc-theme :is([aria-current], [aria-pressed="true"], .arch-radio:has(:checked)) {
+  box-shadow: inset 0 -3px var(--ap-focus);
+}
+:is(.vscode-high-contrast, .vscode-high-contrast-light)
+  .bvc-theme .arch-lanes {
+  background-image: none;
+}

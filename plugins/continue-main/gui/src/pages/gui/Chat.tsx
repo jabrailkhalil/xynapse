@@ -61,6 +61,7 @@ import FeedbackDialog from "../../components/dialogs/FeedbackDialog";
 import { FatalErrorIndicator } from "../../components/config/FatalErrorNotice";
 import InlineErrorMessage from "../../components/mainInput/InlineErrorMessage";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
+import { resolvePlanningInput } from "../../components/mainInput/TipTapEditor/utils/planningInput";
 import { setDialogMessage, setShowDialog } from "../../redux/slices/uiSlice";
 import { RootState } from "../../redux/store";
 import { cancelStream } from "../../redux/thunks/cancelStream";
@@ -74,6 +75,7 @@ import {
   XynapseResearchCard,
 } from "../../components/claw/ClawSidecarCard";
 import { EmptyChatBody } from "./EmptyChatBody";
+import { PlannerBridge } from "../../components/architecture/PlannerWelcome";
 import { ExploreDialogWatcher } from "./ExploreDialogWatcher";
 import { useAutoScroll } from "./useAutoScroll";
 
@@ -274,9 +276,28 @@ export function Chat() {
       const selectedModelByRole =
         stateSnapshot.config.config.selectedModelByRole;
       const currentMode = stateSnapshot.session.mode;
+      // Core runtime and background prompts discard the SDK command payload.
+      // Keep BVC and Council in the built-in command stream in every non-editing mode.
+      const planning = resolvePlanningInput(
+        editorState,
+        stateSnapshot.config.config.slashCommands,
+        isCurrentlyInEdit,
+      );
+      if (planning) {
+        if ("error" in planning || !selectedModelByRole.chat) {
+          ideMessenger.post("showToast", [
+            "warning",
+            "error" in planning
+              ? planning.error
+              : "Select a Chat model in Settings before planning.",
+          ]);
+          return;
+        }
+        editorState = planning.input;
+      }
 
       // Handle background mode specially
-      if (currentMode === "background" && !isCurrentlyInEdit) {
+      if (currentMode === "background" && !isCurrentlyInEdit && !planning) {
         // Background mode triggers agent creation instead of chat
         const currentOrg = selectCurrentOrg(stateSnapshot);
         const organizationId =
@@ -342,12 +363,21 @@ export function Chat() {
       });
 
       const shouldUseRuntime =
+        !planning &&
         !isCurrentlyInEdit &&
         (currentMode === "agent" ||
           currentMode === "plan" ||
           currentMode === "full");
 
-      if (shouldUseRuntime) {
+      // An unsupported chat provider keeps its own Continue adapter and tool policy.
+      // Resolve before any workspace restore. Never swap in a different model.
+      const runtimeModel = shouldUseRuntime
+        ? XynapseFindCoreRuntimeModel(
+            stateSnapshot.config.config,
+            selectedModelByRole.chat,
+          )
+        : undefined;
+      if (runtimeModel) {
         void (async () => {
           if (
             typeof index === "number" &&
@@ -407,13 +437,6 @@ export function Chat() {
             return;
           }
 
-          const runtimeModel = XynapseFindCoreRuntimeModel(
-            stateSnapshot.config.config,
-            selectedModelByRole.chat,
-          );
-          if (!runtimeModel) {
-            return;
-          }
           const allowedTools = getRuntimeAllowedToolsForMode({
             mode: currentMode,
             availableTools: stateSnapshot.config.config.tools,
@@ -441,9 +464,9 @@ export function Chat() {
           ideMessenger.post("xynapse/runtimePrompt", {
             runId,
             prompt,
-            model: runtimeModel?.model,
-            modelTitle: runtimeModel?.title,
-            provider: runtimeModel?.provider,
+            model: runtimeModel.model,
+            modelTitle: runtimeModel.title,
+            provider: runtimeModel.provider,
             surface: "core",
             sessionId: stateSnapshot.session.id,
             permissionMode:
@@ -694,7 +717,7 @@ export function Chat() {
   }
 
   return (
-    <>
+    <PlannerBridge>
       {!!showSessionTabs && !isInEdit && <TabBar ref={tabsRef} />}
       {widget}
 
@@ -761,6 +784,6 @@ export function Chat() {
           />
         ) : null}
       </div>
-    </>
+    </PlannerBridge>
   );
 }

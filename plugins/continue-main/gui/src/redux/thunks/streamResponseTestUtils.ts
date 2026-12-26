@@ -1,3 +1,30 @@
+import { getEmptyRootState } from "../../util/test/mockStore";
+import type { RootState } from "../store";
+
+// Keep shared fixtures independent of each suite's hoisted module mocks.
+export function getRootStateWithXynapse(): RootState {
+  const state = getEmptyRootState();
+  return {
+    ...state,
+    config: {
+      ...state.config,
+      config: {
+        ...state.config.config,
+        selectedModelByRole: {
+          ...state.config.config.selectedModelByRole,
+          chat: {
+            title: "Claude 3.5 Sonnet",
+            model: "claude-3-5-sonnet-20241022",
+            provider: "anthropic",
+            underlyingProviderName: "anthropic",
+            completionOptions: { reasoningBudgetTokens: 2048 },
+          },
+        },
+      },
+    },
+  };
+}
+
 /**
  * Symbol extraction is intentionally dispatched without blocking token
  * streaming. Its fulfilled Redux action can therefore race with the first
@@ -27,8 +54,8 @@ export function stabilizeSymbolUpdateActionOrder<T extends { type: string }>(
     checkpoint >= 0
       ? checkpoint + 1
       : terminalStreamAction >= 0
-        ? terminalStreamAction
-        : stable.length;
+      ? terminalStreamAction
+      : stable.length;
   stable.splice(insertionIndex, 0, ...completed);
   return stable;
 }

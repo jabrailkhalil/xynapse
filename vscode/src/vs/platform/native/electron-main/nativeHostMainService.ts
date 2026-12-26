@@ -5,7 +5,7 @@
 
 import * as fs from 'fs';
 import { exec } from 'child_process';
-import { app, BrowserWindow, clipboard, contentTracing, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, SaveDialogOptions, SaveDialogReturnValue, screen, shell, webContents } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, contentTracing, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, SaveDialogOptions, SaveDialogReturnValue, screen, shell, webContents } from 'electron';
 import { arch, cpus, freemem, loadavg, platform, release, totalmem, type } from 'os';
 import { promisify } from 'util';
 import { memoize } from '../../../base/common/decorators.js';
@@ -841,7 +841,7 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	async readClipboardText(windowId: number | undefined, type?: 'selection' | 'clipboard'): Promise<string> {
 		this.logService.trace(`readClipboardText in window ${windowId} with type:`, type);
-		const clipboardText = clipboard.readText(type);
+		const clipboardText = await this.getClipboard(type).readText();
 		this.logService.trace(`clipboardText.length :`, clipboardText.length);
 		return clipboardText;
 	}
@@ -852,32 +852,52 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		return window?.win?.webContents.paste() ?? Promise.resolve();
 	}
 
+	private getClipboard(type?: 'selection' | 'clipboard'): Electron.Clipboard {
+		return type === 'selection' && isLinux ? clipboard.selection : clipboard;
+	}
+
+	private async readClipboardBlob(mime: string): Promise<Blob | undefined> {
+		const item = (await clipboard.read()).find(item => item.types.includes(mime));
+		const value = await item?.getType(mime);
+		return value instanceof Blob ? value : undefined;
+	}
+
+	private clipboardFormat(format: string): string {
+		// Preserve the native format name used by the Explorer across editor versions.
+		return `electron application/osclipboard;format="${format}"`;
+	}
+
 	async readImage(): Promise<Uint8Array> {
-		return clipboard.readImage().toPNG();
+		const image = await this.readClipboardBlob('image/png');
+		return image ? new Uint8Array(await image.arrayBuffer()) : new Uint8Array();
 	}
 
 	async writeClipboardText(windowId: number | undefined, text: string, type?: 'selection' | 'clipboard'): Promise<void> {
-		return clipboard.writeText(text, type);
+		return this.getClipboard(type).writeText(text);
 	}
 
-	async readClipboardFindText(windowId: number | undefined,): Promise<string> {
-		return clipboard.readFindText();
+	async readClipboardFindText(windowId: number | undefined): Promise<string> {
+		const text = await this.readClipboardBlob('electron application/findtext');
+		return text ? text.text() : '';
 	}
 
 	async writeClipboardFindText(windowId: number | undefined, text: string): Promise<void> {
-		return clipboard.writeFindText(text);
+		return clipboard.write([new ClipboardItem({ 'electron application/findtext': text })]);
 	}
 
 	async writeClipboardBuffer(windowId: number | undefined, format: string, buffer: VSBuffer, type?: 'selection' | 'clipboard'): Promise<void> {
-		return clipboard.writeBuffer(format, Buffer.from(buffer.buffer), type);
+		const mime = this.clipboardFormat(format);
+		const data = new Blob([new Uint8Array(buffer.buffer)], { type: mime });
+		return this.getClipboard(type).write([new ClipboardItem({ [mime]: data })]);
 	}
 
 	async readClipboardBuffer(windowId: number | undefined, format: string): Promise<VSBuffer> {
-		return VSBuffer.wrap(clipboard.readBuffer(format));
+		const data = await this.readClipboardBlob(this.clipboardFormat(format));
+		return data ? VSBuffer.wrap(new Uint8Array(await data.arrayBuffer())) : VSBuffer.alloc(0);
 	}
 
 	async hasClipboard(windowId: number | undefined, format: string, type?: 'selection' | 'clipboard'): Promise<boolean> {
-		return clipboard.has(format, type);
+		return this.getClipboard(type).has(this.clipboardFormat(format));
 	}
 
 	//#endregion

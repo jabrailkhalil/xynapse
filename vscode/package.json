@@ -1,6 +1,6 @@
 {
   "name": "xynapse-ide",
-  "version": "1.108.0",
+  "version": "1.108.1",
   "distro": "1133c0369c2db6f38f7f0e99737dc4770d393748",
   "author": {
     "name": "Xynapse"
@@ -162,7 +162,7 @@
     "css-loader": "^6.9.1",
     "debounce": "^1.0.0",
     "deemon": "^1.13.6",
-    "electron": "39.8.10",
+    "electron": "45.8.2",
     "esbuild": "0.25.5",
     "eslint": "^9.36.0",
     "eslint-formatter-compact": "^8.40.0",

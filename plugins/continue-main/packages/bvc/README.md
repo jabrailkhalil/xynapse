@@ -1,100 +1,320 @@
 # `@xynapse/bvc`
 
-`@xynapse/bvc` is a provider-independent orchestration core for bounded, multi-role planning in coding assistants. A host supplies model access through one streaming adapter; the package owns routing, call budgets, structured decision extraction, critique stopping, cancellation, timeout handling, synthesis validation, and the audit trace.
+Plan a code change within a call budget. Give BVC a task, ordered roles and
+one streaming model adapter. It returns a Markdown plan or an explicit
+failure or cancellation, plus a trace. If you already have patches, you can
+instead [rank them without a model](#rank-existing-patches).
 
-The core does not read files, execute tools, access credentials, call a network, or collect telemetry. It produces a plan with `verification: "not_run"`; agreement between roles is reported as a decision diagnostic, not as proof that a change works.
+**A plan still needs review, implementation and tests.** Every SDK result
+has `verification: "not_run"`. The SDK has no runtime dependencies. The host
+provides networking, credentials, context, persistence and any executable
+verification. The package itself reads no repository files and runs no tools.
 
-## Use from a workspace
+## Install from a local archive
 
-```json
-{
-  "dependencies": {
-    "@xynapse/bvc": "file:../path/to/packages/bvc"
-  }
-}
+Use Node.js 20+ and ES modules. The public entry point is `@xynapse/bvc`.
+TypeScript declarations ship with it. For TypeScript use `NodeNext` or
+another resolution mode that supports package exports, with `AbortSignal`
+types from Node or the DOM. No registry release is required.
+
+1. In the package source directory, with development dependencies available,
+   run `npm pack`. The prepack script builds `dist`. With a freshly built
+   `dist` you can also use `npm pack --offline --ignore-scripts`.
+2. From your application, install the resulting archive by its actual name.
+   For example, with the archive copied to the application directory, run
+   `npm install --offline --ignore-scripts ./xynapse-bvc-0.2.0.tgz`.
+3. Run a fixture with no provider or API key. The first attempt has no
+   confirmed end. With a one-call cap the run fails. With room for a second
+   attempt it returns the Developer's plan.
+
+```sh
+node node_modules/@xynapse/bvc/examples/first-valid.mjs
 ```
 
-The package can also be packed with `npm pack` and installed from the resulting archive. Node.js 20 or newer is required.
+For a local workspace you can also use a `file:` dependency on the built
+package directory. Rebuild after editing the SDK sources.
 
-## Minimal integration
+## Choose a mode
+
+| If you need                                       | `options.mode`        | Behavior                                                                                      |
+| ------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------- |
+| Reports from several roles and a synthesis        | `"council"` (default) | Analyze independently, critique when the diagnostics and budget allow, then synthesize.       |
+| One planning call                                 | `"single"`            | Send the task directly to the synthesis model.                                                |
+| One acceptable proposal as soon as possible       | `"first-valid"`       | Try roles in order and return the first confirmed, well-formed proposal unchanged.            |
+| A reproducible choice from fixed alternatives     | `"pairwise"`          | Collect proposals, compare eligible plans and return a certified choice unchanged or abstain. |
+| A heuristic to skip multi-role work on some tasks | `"adaptive"`          | Use an uncalibrated task-text heuristic to choose the initial route.                          |
+| A baseline with predetermined critique rounds     | `"fixed"`             | Run each configured round that fits, reserving synthesis.                                     |
+
+Configure 1–8 roles with distinct nonempty names and a `modelId` for each.
+Pairwise requires 2–4 roles. Several roles may use the same model.
+`distinctModels` counts attempted model IDs, so aliases can inflate this count.
+The first role's model handles synthesis or judging unless you pass
+`synthesisModelId`. Each proposal still uses its own role's model.
+
+Hosts that display the routing diagnostics can import `computeBvcPreflight`
+and `evaluateBvcCritique` directly. Their public types are
+`BvcPreflightResult`, `BvcPreflightSignals`, `BvcCritiqueInput` and
+`BvcCritiqueDecision`. These helpers make no provider calls.
+
+## Integrate the stream
 
 ```ts
 import { runBvc, type BvcModelAdapter } from "@xynapse/bvc";
 
-const adapter: BvcModelAdapter = {
-  async *stream(request) {
-    for await (const event of yourProvider.stream({
-      model: request.modelId,
-      messages: request.messages,
-      maxTokens: request.maxOutputTokens,
-      signal: request.signal,
-    })) {
-      yield {
-        text: event.text,
-        usage: event.usage,
-        finishReason: event.finishReason,
-      };
+export async function planRepair(
+  adapter: BvcModelAdapter,
+  signal: AbortSignal,
+) {
+  for await (const event of runBvc({
+    task: "Preserve numeric zero when applying defaults",
+    context: "The parser in src/parse.ts uses a truthiness check.",
+    roles: [
+      { name: "Developer", modelId: "writer" },
+      { name: "Reviewer", modelId: "reviewer" },
+      { name: "Tester", modelId: "writer" },
+    ],
+    adapter,
+    signal,
+    options: { mode: "first-valid", maxCalls: 3 },
+  })) {
+    if (event.type !== "complete") continue;
+    const result = event.result;
+    if (result.status === "planned" && result.plan) {
+      return { plan: result.plan, role: result.firstValid?.selectedRole };
     }
-  },
-};
-
-for await (const event of runBvc({
-  task: "Fix the parser regression and plan focused tests",
-  context: repositoryContext,
-  roles: [
-    { name: "Architect", modelId: "model-a" },
-    { name: "Developer", modelId: "model-b" },
-    { name: "Reviewer", modelId: "model-c" },
-    { name: "Tester", modelId: "model-d" },
-  ],
-  adapter,
-  options: { mode: "council", maxCalls: 9, maxCritiqueRounds: 1 },
-})) {
-  if (event.type === "text") process.stdout.write(event.text);
-  if (event.type === "complete") console.log(event.result);
+    throw new Error(result.reason);
+  }
+  throw new Error("Missing final event");
 }
 ```
 
-Every adapter should forward the provider's terminal reason when it is available:
+The `adapter.stream(request)` method returns an async iterable. Forward
+`request.modelId`, `messages`, `maxOutputTokens` and `signal` to your provider.
+Use `request.phase` and `role` to distinguish calls. Each chunk may carry
+any of the following fields.
 
-- `stop` means the response completed normally.
-- `length` means the output hit a token or length limit.
-- `refusal` means the provider refused or filtered the response.
-- `unknown` means the host cannot confirm completion.
+| Field          | Contract                                                                                                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`         | A new fragment of the visible assistant answer. Keep private reasoning, tool calls and previously emitted fragments out of it.                                                                                    |
+| `finishReason` | Map a confirmed normal end to `"stop"`, a length limit to `"length"`, a refusal or content block to `"refusal"`. Omit this field or use `"unknown"` when completion is unconfirmed. Never infer success from EOF. |
+| `usage`        | Cumulative `{ inputTokens, outputTokens }` for this request, including reported reasoning tokens. The last valid counts replace earlier counts.                                                                   |
 
-Known partial or refused responses are excluded from decisions and cannot be saved as the final plan. Unknown metadata remains visible in `completionConfirmed` and `usageComplete` instead of being presented as verified.
+Throw on a failed request. A late stream error can invalidate apparently
+complete text. Only consume a plan from a terminal `complete` event with
+`status === "planned"`. Live `text` events can include rejected drafts and
+judgments. Validation of the input and options can throw during iteration
+before any model call.
 
-Set `options.requireConfirmedSynthesis: true` for production host integrations. This rejects the final plan unless the provider explicitly confirms normal completion. Xynapse Assistant enables this policy. The SDK keeps the option off by default for compatibility with adapters that do not expose terminal metadata; those results remain unconfirmed.
+Synthesis accepts an unconfirmed end by default for compatibility. Set
+`requireConfirmedSynthesis: true` to reject it. Known length limits and
+refusals disqualify a final answer. **Both selection modes always require
+explicit normal completion**, even when this option is false.
 
-## Modes
+## First eligible proposal
 
-| Mode       | Behavior                                                                                                        |
-| ---------- | --------------------------------------------------------------------------------------------------------------- |
-| `council`  | Runs independent roles and bounded adaptive critique. This is the default.                                      |
-| `adaptive` | Uses the package's uncalibrated, deterministic preflight heuristic and may choose one model. Hosts must opt in. |
-| `single`   | Runs the synthesis role once as a declared baseline.                                                            |
-| `fixed`    | Runs every configured critique round when the call budget allows.                                               |
+Use `first-valid` for a low-cost starting point. Each role gets its own
+instructions and the same task and context. BVC checks the proposal with
+`isValidPlanContent`. It expects a `# Project Plan` title and six nonempty
+Markdown sections headed `## Description`, `## Disputed Decisions`,
+`## File Structure`, `## File Descriptions`, `## Implementation Order` and
+`## Technologies`. The check concerns structure alone.
 
-An explicit council action should normally use `mode: "council"`. This preserves user intent and makes the more aggressive single-agent gate an explicit product choice.
+The strict validator is unchanged. For proposal modes, opt in with
+`normalizeProposalHeadings: true` to admit an otherwise well-formed
+proposal with a uniform one-level Markdown shift. Only the seven exact
+headings change. Ambiguous templates, empty sections, truncated responses
+and missing completion markers still fail. `result.history` keeps the
+raw replies. `result.firstValid?.normalizedRoles` or
+`result.pairwise?.normalizedRoles` records corrections.
+Validate content and run tests separately.
 
-## Operational bounds
+The default limit is one attempt per role. A lower `maxCalls` can end the
+search early. Inspect `result.firstValid?.excluded` and `selectedRole`.
+There is no comparison or further model rewrite. Do not pass `pairwiseObjective` in this
+mode. See the [complete offline example](./examples/first-valid.mjs).
 
-`maxCalls`, `maxCritiqueRounds`, `maxRecoveryAttempts`, `callTimeoutMs`, `maxPromptChars`, `maxResponseChars`, and phase-specific token limits are validated before a request. One synthesis call is reserved while analysis and structured-output recovery run. Cancellation and timeout return without waiting forever for an adapter that ignores its `AbortSignal`.
+## Pairwise selection
 
-The complete result includes the selected route, reason, call limit and actual count, per-call model/role/phase/status, finish reason, elapsed time, reported usage, critique rounds, decision diagnostics, and all reports used for synthesis. This trace is designed to be saved beside the plan for reproducible comparisons.
+Opt in with `options: { mode: "pairwise", pairwiseObjective: "calls", maxCalls: 9 }`
+for three roles. [Run the offline example](./examples/pairwise.mjs) to see
+a winner at nine allowed calls and an early abstention at five.
 
-Repeated reports are deduplicated. When peer reports exceed the prompt limit, the core retains balanced beginning/end excerpts, keeps normalized decision fields intact, and records `omittedEvidenceChars` on the call. Full reports remain in `history`. Excerpting can omit a relevant objection, so the prompts explicitly prohibit treating omitted evidence as resolved. The core never silently shortens the task or host-provided context; oversized base input is rejected before calling a model.
+1. Each role proposes once under the same eligibility rules as `first-valid`.
+   Identical strings share a slot. Larger groups take priority, then the
+   earliest proposing role. No eligible plan means failure. One distinct
+   plan wins without a judge.
+2. Each directed query shows the judge the task, context and two complete
+   proposals, without earlier votes or role labels. The exhaustive reference
+   presents each pair in both orders. After trimming whitespace, only
+   `A`, `B` and `TIE` count. A win awards two points to the chosen plan,
+   a tie one to each. Equal totals favor the earlier slot.
+3. Stop when every possible assignment to the missing scores gives the
+   same winner. An unavailable answer stays unresolved and that direction
+   cannot be retried. When even the best future answers cannot certify a
+   winner within budget, the run returns `failed` without a plan.
 
-`distinctModels` counts distinct adapter model identifiers. If a host assigns different aliases to the same underlying model, it must describe this as configuration diversity rather than independent model diversity.
+A certificate preserves the exhaustive selection **on the same fixed
+response table**. Reissuing prompts can change the table. The schedule can
+skip the reverse comparison when the winner is already forced.
 
-The Xynapse extension integrates the source directly in `/bvc`; external consumers use the built package entry point. With four roles, text-command difficulty budgets default to 5, 9, and 13 calls for easy, medium, and hard. Actual usage may be lower when critique is unnecessary. Provider retries hidden inside a host adapter and monetary cost are not capped by this call counter.
+### Budget and schedule
+
+`maxCalls` includes proposals. For `k` roles the default is `k²` and the
+minimum accepted limit is `k`. With `n` distinct eligible plans, at most
+`n × (n − 1)` comparisons remain. For 2, 3 or 4 distinct plans the earliest
+possible certificate needs 1, 3 or 5 favorable comparisons respectively.
+For example, four proposals and a total limit of eight leave only four
+comparisons. If all four are distinct and eligible, BVC abstains before
+asking the judge.
+
+| `pairwiseObjective` | Use when                                                                                                             | Limit                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `"calls"` (default) | Minimize expected comparisons under the design prior at full budget.                                                 | A short cap affects stopping. The order can cost more than greedy on an individual table.                                      |
+| `"prompt"`          | Some pairs require much longer prompts.                                                                              | Prices approximate input size using Unicode code points in both messages. They omit output length, tokenization and discounts. |
+| `"coverage"`        | Maximize the modeled probability of a certificate by a binding cap, then minimize expected calls.                    | After an unknown vote it uses the ordinary `calls` order with the budget check. Actual coverage can differ.                    |
+| `"guarded"`         | Require no more comparisons than the reference greedy policy on each fixed table at full budget, including failures. | At a lower cap it retains every greedy certificate, but may spend more before abstaining.                                      |
+| `"known"` | Choose the audited tree for the available comparison slots. Match or beat greedy on calls and preserve all its certificates at this fixed cap. | Counts logical attempts, including local rejections. Never change the cap mid-run. |
+
+Greedy is a research comparator. The SDK has no `"greedy"` objective.
+The `known` family picks a separate order for each cap. See [which cost
+guarantee applies](./RESEARCH.md#which-cost-guarantee-applies).
+
+### Use the controller on your own candidates
+
+The lower-level functions accept one to four fixed candidates. Freeze
+their priority before the first question. Pass a list of directed
+`{ left, right, verdict }` ballots and the **remaining comparison count**.
+Use `"unknown"` for a failed direction, leaving unasked directions absent.
+The SDK records the ordered trace in `result.pairwise`. Its `candidates`
+map slot indices to role names and its `ballots` preserve display order.
+The optional `decision` can be absent on cancellation or when no plan
+qualified.
+
+```js
+import { decideBvcPairwise } from "@xynapse/bvc";
+
+const votes = [{ left: 0, right: 1, verdict: "unknown" }];
+const step = decideBvcPairwise(2, votes, 1);
+if (step.next) {
+  // The reverse presents candidate 0 on the right. Our fixture chooses B.
+  votes.push({ ...step.next, verdict: "B" });
+}
+const final = decideBvcPairwise(2, votes, 0);
+console.log(final.winner); // 0, including the worst-case priority tie
+```
+
+- Check `winner !== undefined` because zero can win. Otherwise ask `next`
+  if present. If both are absent, abstain. With a budget, `minimumAdditional`
+  is the shortest possible favorable continuation. A value of `null` means
+  certification is impossible. A finite value need not be achieved.
+- Calling `decideBvcPairwise` without a budget skips the feasibility check.
+  Supply the full remaining comparison count to match `runBvc` even when
+  all directions fit. This can stop a run earlier after failed votes.
+- `decideBvcBudgetedPairwise` takes the same arguments and requires a
+  remaining budget. `decideBvcGuardedPairwise` accepts only its own ordered
+  prefix. Never splice in a different schedule's ballots.
+- `decideBvcKnownCapPairwise(n, cap, ballots = [])` takes the **original**
+  total comparison cap from 0 to `n * (n - 1)` on every step. This differs
+  from functions that take remaining calls. Four proposals with
+  `maxCalls: 12` leave eight comparisons if all four attempts are made
+  and every proposal is distinct. The controller freezes the clipped
+  comparison limit in `result.pairwise.comparisonCap`. A local input
+  rejection occupies a direction, even if it causes no HTTP dispatch.
+  Check the [fourth-question example](./examples/known.mjs).
+- `createBvcPairwiseScheduler(n, prices)` returns a function of
+  `(ballots, remainingCalls)`. Supply one fixed integer price from 1 to 512
+  per unordered pair, symmetric under reversal. The order for four plans is
+  `01, 02, 03, 12, 13, 23`. `scaleBvcPairwiseCosts` normalizes positive
+  safe integers so the maximum becomes 512. The budget still counts calls.
+  Reuse the scheduler to avoid rebuilding its value table.
+
+[Compare all four schedules on one table](./examples/schedules.mjs).
+At the same four-call cap some orders can certify a winner while others
+abstain because they reveal different directions.
+
+## Rank existing patches
+
+`selectBvcPatchByAgreement` accepts two to four unified diffs or `null`
+for a missing patch. Optionally pass a permutation of all original indices
+in priority order. The default is input order.
+
+```js
+import { selectBvcPatchByAgreement } from "@xynapse/bvc";
+
+const patches = [
+  "--- /dev/null\n+++ b/options\n@@ -0,0 +1 @@\n+strict",
+  "--- /dev/null\n+++ b/options\n@@ -0,0 +1,2 @@\n+strict\n+trace",
+  "--- /dev/null\n+++ b/options\n@@ -0,0 +1 @@\n+trace",
+  null,
+];
+const choice = selectBvcPatchByAgreement(patches, [2, 0, 1, 3]);
+console.log(choice.selected, choice.missing); // 1, [3]
+```
+
+The selector normalizes CRLF and trims trailing whitespace at the end of
+each patch. It groups identical nonempty patches. It ranks groups by
+multiplicity, then by the sum of Jaccard similarities to other distinct
+groups, then by priority. Features are distinct signed, trimmed changed
+lines. It skips header-like lines beginning with `+++ ` or `--- `. Paths,
+locations, repeated lines and ordering do not affect similarity. With
+only two distinct groups the similarity sums are equal.
+
+`selected` is the representative's original index or `null` for an empty
+pool. Inspect `ranking`, `priorityTie` and `missing` before using it. The
+selector does no model work, patch application or testing. A malformed
+nonempty diff can win. Validate candidates separately.
+
+## Budgets, traces and cancellation
+
+- For `council`, `adaptive` and `fixed`, the SDK defaults to one critique
+  round and `k × (maxCritiqueRounds + 1) + 1` calls. Analysis, recovery and
+  critique share the limit while reserving one synthesis call. Fewer than
+  two roles or a budget below `k + 1` routes directly to a single plan.
+  Insufficient structured decisions or unresolved disagreement can also
+  change the final route to `single` after reports were collected.
+- `analysisMaxTokens` limits reports and proposals. `critiqueMaxTokens`
+  limits critiques and comparisons. Recovery and synthesis have their own
+  limits. `maxPromptChars` and `maxResponseChars` are separate text limits.
+  Peer reports may be excerpted, recorded as `omittedEvidenceChars`.
+  Oversized prompts that still cannot fit get `input_limit` without a
+  provider attempt. A comparison rejected this way remains unresolved.
+- Pass an `AbortSignal` to the run and honor the per-request signal in your
+  adapter. `callTimeoutMs` defaults to 120,000. A timeout ends the SDK wait.
+  A provider that ignores cancellation may keep doing work.
+- Inspect `result.calls`, `callsUsed`, `callLimit`, `history`, `reason`,
+  `reportedUsage` and `usageComplete`. `callsUsed` counts attempted adapter
+  requests. The trace can also contain unattempted calls. Missing usage
+  makes totals partial. Hidden retries, elapsed time and money require
+  separate accounting. Protect traces as sensitive, untrusted content.
+
+## Xynapse Assistant
+
+The extension uses the SDK source. These are IDE commands, separate from
+the npm package.
+
+```text
+/bvc medium Preserve zero values in the parser
+/bvc --first-valid Preserve zero values in the parser
+/bvc --pairwise Preserve zero values in the parser
+```
+
+Use one leading mode flag. In the BVC dialog choose the proposal mode,
+call limit and, for pairwise selection, the schedule. **Decide under cap**
+is available below the full limit. With the default four roles, easy,
+medium and hard council budgets are 5, 9 and 13 calls. First-valid allows
+1–4 calls and pairwise allows 4–16.
+
+Default role order is Architect, Developer, Reviewer, Tester. The text
+command prefers the selected chat model when available and cycles through
+available models. Explicit role choices in the dialog determine the order
+and model assignments. The first role supplies the judge or synthesis
+model. The IDE requires confirmed synthesis and can shorten context before
+it reaches the SDK. It reports separately whether a plan was saved or
+only previewed.
 
 ## Development
 
-```sh
-npm test
-npm run demo
-npm pack --dry-run
-```
-
-See [RESEARCH.md](./RESEARCH.md) for the evidence and limits that shaped the defaults. The package is licensed under Apache-2.0.
+From this package directory run `npm test` to build and test or
+`npm run demo` to run the [offline council](./examples/offline.mjs).
+See [RESEARCH.md](./RESEARCH.md) for the decision rule and offline replay instructions.
+Licensed under [Apache-2.0](./LICENSE).

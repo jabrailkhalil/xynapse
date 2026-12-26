@@ -23,94 +23,110 @@ function stringify(obj: any, indentation?: number): string {
   );
 }
 
+function availableModelName(title: string, names: string[]): string {
+  const taken = new Set(names);
+  let name = title;
+  for (let suffix = 1; taken.has(name); suffix++) {
+    name = `${title} (${suffix})`;
+  }
+  return name;
+}
+
+// Match the options read from model.env by config/yaml/models.ts. Never copy
+// arbitrary form fields, credentials or a supplied environment into this map.
+function modelEnvironment(model: JSONModelDescription): ModelConfig["env"] {
+  const env: NonNullable<ModelConfig["env"]> = {};
+  for (const key of [
+    "apiType",
+    "apiVersion",
+    "deployment",
+    "deploymentId",
+    "projectId",
+    "region",
+    "profile",
+    "modelArn",
+    "aiGatewaySlug",
+    "accountId",
+  ] as const) {
+    const value = model[key];
+    if (typeof value === "string" && value.trim()) env[key] = value.trim();
+  }
+  if (typeof model.useLegacyCompletionsEndpoint === "boolean") {
+    env.useLegacyCompletionsEndpoint = model.useLegacyCompletionsEndpoint;
+  }
+  return Object.keys(env).length ? env : undefined;
+}
+
+function yamlModel(
+  model: JSONModelDescription & { folderId?: string },
+  role?: keyof ExperimentalModelRoles,
+): ModelConfig {
+  const { requestOptions, folderId, contextLength } = model;
+  const roles: Partial<Record<keyof ExperimentalModelRoles, ModelRole>> = {
+    inlineEdit: "edit",
+    applyCodeBlock: "apply",
+  };
+  const yamlRole = role && roles[role];
+  const extra = requestOptions?.extraBodyProperties;
+  return {
+    name: model.title,
+    provider: model.provider,
+    model: model.model,
+    apiKey: model.apiKey,
+    apiBase: model.apiBase,
+    maxStopWords: model.maxStopWords,
+    defaultCompletionOptions:
+      contextLength && Number.isSafeInteger(contextLength) && contextLength > 0
+        ? { ...model.completionOptions, contextLength }
+        : model.completionOptions,
+    requestOptions:
+      folderId && !extra?.folderId
+        ? { ...requestOptions, extraBodyProperties: { ...extra, folderId } }
+        : requestOptions,
+    env: modelEnvironment(model),
+    roles: yamlRole ? [yamlRole] : undefined,
+  };
+}
+
 export function addModel(
   model: JSONModelDescription,
   role?: keyof ExperimentalModelRoles,
 ) {
+  let foundProfile = false;
   editConfigFile(
     (config) => {
-      if (config.models?.some((m) => stringify(m) === stringify(model))) {
+      foundProfile = true;
+      config.models ??= [];
+      if (config.models.some((m) => stringify(m) === stringify(model))) {
         return config;
       }
-
-      const numMatches = config.models?.reduce(
-        (prev, curr) => (curr.title.startsWith(model.title) ? prev + 1 : prev),
-        0,
+      const title = availableModelName(
+        model.title,
+        config.models.map((m) => m.title),
       );
-      if (numMatches !== undefined && numMatches > 0) {
-        model.title = `${model.title} (${numMatches})`;
-      }
-
-      config.models.push(model);
-
-      // Set the role for the model
+      config.models.push({ ...model, title });
       if (role) {
-        if (!config.experimental) {
-          config.experimental = {};
-        }
-        if (!config.experimental.modelRoles) {
-          config.experimental.modelRoles = {};
-        }
-        config.experimental.modelRoles[role] = model.title;
+        config.experimental ??= {};
+        config.experimental.modelRoles ??= {};
+        config.experimental.modelRoles[role] = title;
       }
-
       return config;
     },
     (config) => {
-      const numMatches = config.models?.reduce(
-        (prev, curr) =>
-          "name" in curr && curr.name.startsWith(model.title) ? prev + 1 : prev,
-        0,
+      foundProfile = true;
+      config.models ??= [];
+      const next = yamlModel(model, role);
+      const names = config.models.flatMap((m) =>
+        m && "name" in m ? [m.name] : [],
       );
-      if (numMatches !== undefined && numMatches > 0) {
-        model.title = `${model.title} (${numMatches})`;
-      }
-
-      if (!config.models) {
-        config.models = [];
-      }
-
-      const folderId =
-        (model as any).folderId ||
-        model.requestOptions?.extraBodyProperties?.folderId;
-
-      let requestOptions = model.requestOptions
-        ? { ...model.requestOptions }
-        : undefined;
-
-      if (folderId && !requestOptions?.extraBodyProperties?.folderId) {
-        requestOptions = {
-          ...requestOptions,
-          extraBodyProperties: {
-            ...(requestOptions?.extraBodyProperties ?? {}),
-            folderId,
-          },
-        };
-      }
-
-      const experimentalToYamlRole: Partial<
-        Record<keyof ExperimentalModelRoles, ModelRole>
-      > = {
-        inlineEdit: "edit",
-        applyCodeBlock: "apply",
-      };
-      const yamlRole = role ? experimentalToYamlRole[role] : undefined;
-
-      const desc: ModelConfig = {
-        name: model.title,
-        provider: model.provider,
-        model: model.model,
-        apiKey: model.apiKey,
-        apiBase: model.apiBase,
-        maxStopWords: model.maxStopWords,
-        defaultCompletionOptions: model.completionOptions,
-        requestOptions,
-        roles: yamlRole ? [yamlRole] : undefined,
-      };
-      config.models.push(desc);
+      next.name = availableModelName(model.title, names);
+      config.models.push(next);
       return config;
     },
   );
+  // editConfigFile skips both callbacks when the profile is missing or invalid.
+  if (!foundProfile)
+    throw new Error("Cannot add a model without a valid local profile.");
 }
 
 export function deleteModel(title: string) {

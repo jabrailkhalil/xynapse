@@ -135,7 +135,18 @@ async function runLlmTest(testCase: LlmTestCase) {
 
   (llm as any).fetch = mockFetch;
 
-  await executeLlmMethod(llm, methodToTest, params);
+  const requiresSignal = [
+    "chat",
+    "streamChat",
+    "complete",
+    "streamComplete",
+    "streamFim",
+  ].includes(methodToTest);
+  await executeLlmMethod(
+    llm,
+    methodToTest,
+    requiresSignal ? [...params, new AbortController().signal] : params,
+  );
   assertFetchCall(mockFetch, expectedRequest);
 }
 

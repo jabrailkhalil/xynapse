@@ -9,13 +9,13 @@ import { MessageIde } from "core/protocol/messenger/messageIde";
 import {
   GeneratorReturnType,
   GeneratorYieldType,
-  WebviewProtocolGeneratorMessage,
   WebviewSingleMessage,
   WebviewSingleProtocolMessage,
 } from "core/protocol/util";
 import { createContext } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { isJetBrains } from "../util";
+import { webviewStream } from "./webviewStream";
 
 interface vscode {
   postMessage(message: any): vscode;
@@ -61,6 +61,10 @@ export interface IIdeMessenger {
 
 export class IdeMessenger implements IIdeMessenger {
   ide: IDE;
+  private readonly streamDeliveries = new Map<
+    string,
+    { failed: () => void; retry?: number }
+  >();
 
   constructor() {
     this.ide = new MessageIde(
@@ -90,10 +94,10 @@ export class IdeMessenger implements IIdeMessenger {
           throw new Error("postIntellijMessage is undefined");
         }
         window.postIntellijMessage?.(messageType, data, messageId);
-        return;
+        return true;
       } else {
         console.log("Unable to send message: vscode is undefined", messageType);
-        return;
+        return false;
       }
     }
 
@@ -104,6 +108,7 @@ export class IdeMessenger implements IIdeMessenger {
     };
 
     vscode.postMessage(msg);
+    return true;
   }
 
   post<T extends keyof FromWebviewProtocol>(
@@ -112,20 +117,35 @@ export class IdeMessenger implements IIdeMessenger {
     messageId?: string,
     attempt: number = 0,
   ) {
+    const stream = messageId ? this.streamDeliveries.get(messageId) : undefined;
     try {
-      this._postToIde(messageType, data, messageId);
-    } catch (error) {
+      if (!this._postToIde(messageType, data, messageId)) {
+        stream?.failed();
+      }
+    } catch {
+      if (
+        messageId &&
+        stream &&
+        (messageType === "abort" || !this.streamDeliveries.has(messageId))
+      ) {
+        // A synchronous host callback may already have closed this stream.
+        return;
+      }
       if (attempt < 5) {
         console.log(`Attempt ${attempt} failed. Retrying...`);
-        setTimeout(
-          () => this.post(messageType, data, messageId, attempt + 1),
-          Math.pow(2, attempt) * 1000,
-        );
+        const retry = window.setTimeout(() => {
+          if (stream) {
+            stream.retry = undefined;
+          }
+          this.post(messageType, data, messageId, attempt + 1);
+        }, Math.pow(2, attempt) * 1000);
+        if (stream) {
+          stream.retry = retry;
+        }
+      } else if (stream) {
+        stream.failed();
       } else {
-        console.error(
-          "Max attempts reached. Message could not be sent.",
-          error,
-        );
+        console.error("Max attempts reached. Message could not be sent.");
       }
     }
   }
@@ -157,15 +177,7 @@ export class IdeMessenger implements IIdeMessenger {
     });
   }
 
-  /**
-   * Because of weird type stuff, we're actually yielding an array of the things
-   * that are streamed. For example, if the return type here says
-   * AsyncGenerator<ChatMessage>, then it's actually AsyncGenerator<ChatMessage[]>.
-   * This needs to be handled by the caller.
-   *
-   * Using unknown for now to make this more explicit
-   */
-  async *streamRequest<T extends keyof FromWebviewProtocol>(
+  streamRequest<T extends keyof FromWebviewProtocol>(
     messageType: T,
     data: FromWebviewProtocol[T][0],
     cancelToken?: AbortSignal,
@@ -174,85 +186,36 @@ export class IdeMessenger implements IIdeMessenger {
     GeneratorReturnType<FromWebviewProtocol[T][1]> | undefined
   > {
     const messageId = uuidv4();
-
-    this.post(messageType, data, messageId);
-
-    const buffer: GeneratorYieldType<FromWebviewProtocol[T][1]>[] = [];
-    let index = 0;
-    let done = false;
-    let returnVal: GeneratorReturnType<FromWebviewProtocol[T][1]> | undefined =
-      undefined;
-    let error: string | null = null;
-
-    // This handler receieves individual WebviewMessengerResults
-    // And pushes them to buffer
-    const handler = (event: {
-      data: Message<WebviewProtocolGeneratorMessage<T>>;
-    }) => {
-      if (event.data.messageId === messageId) {
-        const responseData = event.data.data;
-        if ("error" in responseData) {
-          error = responseData.error;
-          return;
-          // throw new Error(responseData.error);
+    return webviewStream<
+      GeneratorYieldType<FromWebviewProtocol[T][1]>,
+      GeneratorReturnType<FromWebviewProtocol[T][1]>
+    >({
+      messageId,
+      signal: cancelToken,
+      start: (failed) => {
+        this.streamDeliveries.set(messageId, { failed });
+        this.post(messageType, data, messageId);
+      },
+      close: (abort) => {
+        const delivery = this.streamDeliveries.get(messageId);
+        try {
+          if (delivery?.retry !== undefined) {
+            window.clearTimeout(delivery.retry);
+          } else if (abort) {
+            this.post("abort", undefined, messageId);
+          }
+        } finally {
+          this.streamDeliveries.delete(messageId);
         }
-        if (responseData.done) {
-          window.removeEventListener("message", handler);
-          done = true;
-          returnVal = responseData.content;
-        } else {
-          buffer.push(responseData.content);
-        }
-      }
-    };
-    window.addEventListener("message", handler);
-
-    const handleAbort = () => {
-      this.post("abort", undefined, messageId);
-    };
-    cancelToken?.addEventListener("abort", handleAbort);
-
-    try {
-      while (!done) {
-        if (error) {
-          throw new Error(error);
-        }
-        if (buffer.length > index) {
-          const chunks = buffer.slice(index);
-          index = buffer.length;
-          yield chunks;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-
-      if (buffer.length > index) {
-        const chunks = buffer.slice(index);
-        yield chunks;
-      }
-
-      if (!returnVal) {
-        return undefined;
-      }
-      return returnVal;
-    } catch (e) {
-      throw e;
-    } finally {
-      cancelToken?.removeEventListener("abort", handleAbort);
-    }
+      },
+    });
   }
 
-  async *llmStreamChat(
+  llmStreamChat(
     msg: ToCoreProtocol["llm/streamChat"][0],
     cancelToken: AbortSignal,
   ): AsyncGenerator<ChatMessage[], PromptLog | undefined> {
-    const gen = this.streamRequest("llm/streamChat", msg, cancelToken);
-
-    let next = await gen.next();
-    while (!next.done) {
-      yield next.value;
-      next = await gen.next();
-    }
-    return next.value;
+    return this.streamRequest("llm/streamChat", msg, cancelToken);
   }
 }
 

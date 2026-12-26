@@ -57,21 +57,46 @@ impl ProxyConfig {
     }
 }
 
-/// Build a `reqwest::Client` that honours the standard `HTTP_PROXY`,
-/// `HTTPS_PROXY`, and `NO_PROXY` environment variables. When no proxy is
-/// configured the client behaves identically to `reqwest::Client::new()`.
+/// A provider is an explicit destination. Even a same-origin redirect
+/// could transparently resubmit a private prompt to another handler.
+fn provider_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().redirect(reqwest::redirect::Policy::none())
+}
+
+/// Stop before reading provider-controlled redirect bodies or diagnostics.
+pub(crate) fn check_provider_status(status: reqwest::StatusCode) -> Result<(), ApiError> {
+    if status.is_redirection() {
+        return Err(ApiError::Api {
+            status,
+            error_type: Some("provider_redirect".to_string()),
+            message: Some("The model endpoint returned a redirect.".to_string()),
+            request_id: None,
+            body: String::new(),
+            retryable: false,
+            suggested_action: Some("Configure the final API base URL directly.".to_string()),
+        });
+    }
+    Ok(())
+}
+
+/// Build a provider client that honours the standard `HTTP_PROXY`,
+/// `HTTPS_PROXY`, and `NO_PROXY` environment variables.
 pub fn build_http_client() -> Result<reqwest::Client, ApiError> {
     build_http_client_with(&ProxyConfig::from_env())
 }
 
 /// Infallible counterpart to [`build_http_client`] for constructors that
 /// historically returned `Self` rather than `Result<Self, _>`. When the proxy
-/// configuration is malformed we fall back to a default client so that
-/// callers retain the previous behaviour and the failure surfaces on the
-/// first outbound request instead of at construction time.
+/// configuration is malformed, use reqwest's default proxy handling and
+/// retain the provider redirect policy. As with Client::new, the final
+/// builder can only panic if the transport itself cannot be initialized.
 #[must_use]
 pub fn build_http_client_or_default() -> reqwest::Client {
-    build_http_client().unwrap_or_else(|_| reqwest::Client::new())
+    build_http_client().unwrap_or_else(|_| {
+        provider_builder()
+            .build()
+            .expect("Could not initialize the provider HTTP client")
+    })
 }
 
 /// Build a `reqwest::Client` from an explicit [`ProxyConfig`]. Used by tests
@@ -81,7 +106,7 @@ pub fn build_http_client_or_default() -> reqwest::Client {
 /// and `https_proxy` fields and is registered as both an HTTP and HTTPS
 /// proxy so a single value can route every outbound request.
 pub fn build_http_client_with(config: &ProxyConfig) -> Result<reqwest::Client, ApiError> {
-    let mut builder = reqwest::Client::builder().no_proxy();
+    let mut builder = provider_builder().no_proxy();
 
     let no_proxy = config
         .no_proxy
@@ -125,6 +150,54 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{build_http_client_with, ProxyConfig};
+
+    #[test]
+    fn provider_redirects_have_no_body_or_retry() {
+        for code in [301, 302, 303, 307, 308] {
+            let status = reqwest::StatusCode::from_u16(code).unwrap();
+            let error = super::check_provider_status(status).unwrap_err();
+            assert!(!error.is_retryable());
+            assert!(matches!(error, crate::error::ApiError::Api {
+                body, request_id: None, error_type: Some(kind), ..
+            } if body.is_empty() && kind == "provider_redirect"));
+        }
+        for code in [200, 201, 400, 401, 429, 500] {
+            super::check_provider_status(reqwest::StatusCode::from_u16(code).unwrap()).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn provider_client_returns_redirect_without_following_it() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let client = build_http_client_with(&ProxyConfig::default()).unwrap();
+        for code in [301, 302, 303, 307, 308] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let service = tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                while !bytes.windows(4).any(|s| s == b"\r\n\r\n") {
+                    assert!(socket.read_buf(&mut bytes).await.unwrap() > 0);
+                }
+                assert!(bytes.starts_with(b"POST /model "));
+                socket.write_all(format!(
+                    "HTTP/1.1 {code} Redirect\r\nLocation: /other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                ).as_bytes()).await.unwrap();
+                // Drop the only listener. Following the redirect would fail.
+            });
+            let response = client
+                .post(format!("http://{address}/model"))
+                .timeout(std::time::Duration::from_secs(3))
+                .send()
+                .await
+                .unwrap();
+            service.await.unwrap();
+            assert_eq!(response.status().as_u16(), code);
+            assert_eq!(response.url().path(), "/model");
+        }
+    }
 
     fn config_from_map(pairs: &[(&str, &str)]) -> ProxyConfig {
         let map: HashMap<String, String> = pairs

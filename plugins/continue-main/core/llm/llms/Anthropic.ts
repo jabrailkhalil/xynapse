@@ -1,19 +1,14 @@
 import {
   Tool as AnthropicTool,
   ContentBlockParam,
+  Message,
   MessageCreateParams,
   MessageParam,
-  RawContentBlockDeltaEvent,
-  RawContentBlockStartEvent,
-  RawMessageDeltaEvent,
-  RawMessageStartEvent,
   RawMessageStreamEvent,
   ToolUseBlock,
 } from "@anthropic-ai/sdk/resources/messages.mjs";
-import { streamSse } from "@xynapse/fetch";
 import {
   addCacheControlToLastTwoUserMessages,
-  getAnthropicErrorMessage,
   getAnthropicHeaders,
   getAnthropicMediaTypeFromDataUrl,
 } from "@xynapse/openai-adapters";
@@ -24,13 +19,19 @@ import {
   MessageContent,
   Tool,
   ToolCallDelta,
-  Usage,
 } from "../../index.js";
 import { safeParseToolCallArgs } from "../../tools/parseArgs.js";
 import { renderChatMessage, stripImages } from "../../util/messageContent.js";
+import { PublicError } from "../../util/publicError.js";
 import { extractBase64FromDataUrl } from "../../util/url.js";
 import { DEFAULT_REASONING_TOKENS } from "../constants.js";
 import { BaseLLM } from "../index.js";
+import { anthropicMessages, anthropicStream } from "./anthropicMessages.js";
+import {
+  assistantText,
+  readResponseJson,
+  responseEvents,
+} from "./chatStream.js";
 
 class Anthropic extends BaseLLM {
   static providerName = "anthropic";
@@ -256,166 +257,42 @@ class Anthropic extends BaseLLM {
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<string> {
-    const messages = [{ role: "user" as const, content: prompt }];
-    for await (const update of this._streamChat(messages, signal, options)) {
-      yield renderChatMessage(update);
-    }
+    yield* assistantText(
+      this._streamChat([{ role: "user", content: prompt }], signal, options),
+    );
   }
 
+  // Also used by the Vertex AI transport.
   async *handleResponse(
     response: any,
     stream: boolean | undefined,
   ): AsyncGenerator<ChatMessage> {
-    if (response.status === 499) {
-      return; // Aborted by user
-    }
+    yield* this.readResponse(response, stream);
+  }
 
+  private async *readResponse(
+    response: Response,
+    stream: boolean | undefined,
+    signal?: AbortSignal,
+  ): AsyncGenerator<ChatMessage> {
+    signal?.throwIfAborted();
+    if (response.status === 499) return;
     if (!response.ok) {
-      const json = await response.json();
-      if (json.type === "error") {
-        throw new Error(getAnthropicErrorMessage(json));
-      }
-      throw new Error(
-        `Anthropic API sent back ${response.status}: ${JSON.stringify(json)}`,
+      throw new PublicError(
+        `Anthropic request failed (HTTP ${response.status}). Check provider access and try again.`,
       );
     }
-
     if (stream === false) {
-      const json = await response.json();
-      const cost = json.usage
-        ? {
-            inputTokens: json.usage.input_tokens,
-            outputTokens: json.usage.output_tokens,
-            totalTokens: json.usage.input_tokens + json.usage.output_tokens,
-          }
-        : {};
-      yield {
-        role: "assistant",
-        content: json.content[0].text,
-        metadata: json.stop_reason
-          ? { finishReason: json.stop_reason }
-          : undefined,
-        usage: json.usage
-          ? {
-              promptTokens: json.usage.input_tokens,
-              completionTokens: json.usage.output_tokens,
-              promptTokensDetails: {
-                cachedTokens: json.usage.cache_read_input_tokens,
-                cacheWriteTokens: json.usage.cache_creation_input_tokens,
-              },
-            }
-          : undefined,
-        ...(Object.keys(cost).length > 0 ? { cost } : {}),
-      };
+      const body = await readResponseJson<Message>(response, signal);
+      for (const message of anthropicMessages(body)) {
+        signal?.throwIfAborted();
+        yield message;
+      }
       return;
     }
-
-    let lastToolUseId: string | undefined;
-    let lastToolUseName: string | undefined;
-    let finishReason: string | undefined;
-    let usage: Usage = {
-      promptTokens: 0,
-      completionTokens: 0,
-      promptTokensDetails: {
-        cachedTokens: 0,
-        cacheWriteTokens: 0,
-      },
-    };
-
-    for await (const event of streamSse(response)) {
-      // https://docs.anthropic.com/en/api/messages-streaming#event-types
-      const rawEvent = event as RawMessageStreamEvent;
-      switch (event.type) {
-        case "message_start":
-          // Capture initial usage information
-          const startEvent = rawEvent as RawMessageStartEvent;
-          usage.promptTokens = startEvent.message.usage.input_tokens;
-          usage.promptTokensDetails!.cachedTokens =
-            startEvent.message.usage.cache_read_input_tokens ?? undefined;
-          usage.promptTokensDetails!.cacheWriteTokens =
-            startEvent.message.usage.cache_creation_input_tokens ?? undefined;
-          break;
-        case "message_delta":
-          // Update usage information during streaming
-          const deltaEvent = rawEvent as RawMessageDeltaEvent;
-          if (deltaEvent.delta.stop_reason) {
-            finishReason = deltaEvent.delta.stop_reason;
-          }
-          if (deltaEvent.usage) {
-            usage.completionTokens = deltaEvent.usage.output_tokens;
-          }
-          break;
-        case "content_block_start":
-          const blockStartEvent = rawEvent as RawContentBlockStartEvent;
-          if (blockStartEvent.content_block.type === "tool_use") {
-            lastToolUseId = blockStartEvent.content_block.id;
-            lastToolUseName = blockStartEvent.content_block.name;
-          }
-          // handle redacted thinking
-          if (blockStartEvent.content_block.type === "redacted_thinking") {
-            yield {
-              role: "thinking",
-              content: "",
-              redactedThinking: blockStartEvent.content_block.data,
-            };
-          }
-          break;
-        case "content_block_delta":
-          // https://docs.anthropic.com/en/api/messages-streaming#delta-types
-          const blockDeltaEvent = rawEvent as RawContentBlockDeltaEvent;
-          switch (blockDeltaEvent.delta.type) {
-            case "text_delta":
-              yield { role: "assistant", content: blockDeltaEvent.delta.text };
-              break;
-            case "thinking_delta":
-              yield {
-                role: "thinking",
-                content: blockDeltaEvent.delta.thinking,
-              };
-              break;
-            case "signature_delta":
-              yield {
-                role: "thinking",
-                content: "",
-                signature: blockDeltaEvent.delta.signature,
-              };
-              break;
-            case "input_json_delta":
-              if (!lastToolUseId || !lastToolUseName) {
-                throw new Error("No tool use found");
-              }
-              yield {
-                role: "assistant",
-                content: "",
-                toolCalls: [
-                  {
-                    id: lastToolUseId,
-                    type: "function",
-                    function: {
-                      name: lastToolUseName,
-                      arguments: blockDeltaEvent.delta.partial_json,
-                    },
-                  },
-                ],
-              };
-              break;
-          }
-          break;
-        case "content_block_stop":
-          lastToolUseId = undefined;
-          lastToolUseName = undefined;
-          break;
-        default:
-          break;
-      }
-    }
-
-    yield {
-      role: "assistant",
-      content: "",
-      usage,
-      metadata: finishReason ? { finishReason } : undefined,
-    };
+    yield* anthropicStream(
+      responseEvents<RawMessageStreamEvent>(response, signal),
+    );
   }
 
   protected async *_streamChat(
@@ -423,6 +300,7 @@ class Anthropic extends BaseLLM {
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<ChatMessage> {
+    signal.throwIfAborted();
     if (!this.apiKey || this.apiKey === "") {
       throw new Error(
         "Request not sent. You have an Anthropic model configured in your config.json, but the API key is not set.",
@@ -467,7 +345,7 @@ class Anthropic extends BaseLLM {
       signal,
     });
 
-    yield* this.handleResponse(response, options.stream);
+    yield* this.readResponse(response, options.stream, signal);
   }
 }
 

@@ -25,6 +25,7 @@ import {
 import { ThunkApiType } from "../store";
 import { loadLastSession, saveCurrentSession } from "./session";
 import { streamThunkWrapper } from "./streamThunkWrapper";
+import { streamLifetime } from "./streamLifetime";
 
 export const streamEditThunk = createAsyncThunk<
   void,
@@ -38,6 +39,7 @@ export const streamEditThunk = createAsyncThunk<
   async ({ editorState, codeToEdit }, { dispatch, extra, getState }) => {
     await dispatch(
       streamThunkWrapper(async () => {
+        const { current } = streamLifetime(getState);
         dispatch(setActive());
 
         const { selectedContextItems, content } = await resolveEditorContent({
@@ -49,9 +51,10 @@ export const streamEditThunk = createAsyncThunk<
           ideMessenger: extra.ideMessenger,
           defaultContextProviders: [],
           availableSlashCommands: [],
-          dispatch,
+          dispatch: (action) => (current() ? dispatch(action) : action),
           getState,
         });
+        if (!current()) return;
 
         const prompt = [
           ...selectedContextItems.map((item) => item.content),
@@ -62,6 +65,7 @@ export const streamEditThunk = createAsyncThunk<
           prompt,
           range: codeToEdit[0] as RangeInFileWithContents,
         });
+        if (!current()) return;
 
         dispatch(setInactive());
 

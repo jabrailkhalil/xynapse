@@ -282,6 +282,7 @@ function TipTapEditorInner(props: TipTapEditorProps) {
           }}
         />
         <InputToolbar
+          editor={editor}
           isMainInput={props.isMainInput}
           toolbarOptions={props.toolbarOptions}
           activeKey={activeKey}

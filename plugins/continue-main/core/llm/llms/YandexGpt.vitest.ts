@@ -94,11 +94,323 @@ function mockSuccessfulFetch(llm: YandexGpt) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   delete process.env.XYNAPSE_TEST_YANDEX_KEY;
   delete process.env.XYNAPSE_TEST_YANDEX_FOLDER;
 });
 
+describe("YandexGpt request scope", () => {
+  test("keeps the host folder for a short model ID without copying it into the request body", async () => {
+    vi.stubEnv("YANDEX_API_KEY", "host-selected");
+    vi.stubEnv("YANDEX_FOLDER_ID", "unrelated");
+    const model = createLlm("qwen3", {
+      apiKey: "$YANDEX_API_KEY",
+      folderId: undefined,
+      requestOptions: {
+        proxy: "http://synthetic:proxy-password@proxy.invalid:8080",
+        headers: { "User-Agent": "Xynapse", "X-Custom": "marker" },
+        extraBodyProperties: { folderId: "selected" },
+      },
+    });
+    expect(model.folderId).toBe("selected");
+    expect(model.requestOptions?.extraBodyProperties).not.toHaveProperty(
+      "folderId",
+    );
+    const request = mockSuccessfulFetch(model);
+    await collect(model);
+    const [url, init] = request.mock.calls[0];
+    expect(url).toBe("https://ai.api.cloud.yandex.net/v1/chat/completions");
+    expect(init).toMatchObject({
+      redirect: "error",
+      headers: {
+        Authorization: "Api-Key host-selected",
+        "x-folder-id": "selected",
+      },
+    });
+    const body = JSON.parse(init.body);
+    expect(body.model).toBe("gpt://selected/qwen3/latest");
+    expect(body).not.toHaveProperty("folderId");
+    expect(init.body).not.toContain("host-selected");
+    expect(model.apiKey).toBe("$YANDEX_API_KEY");
+  });
+
+  test.each([
+    "AUTHORIZATION",
+    "X-API-Key",
+    "X-Folder-ID",
+    "X-project",
+    "Proxy-Authorization",
+    "Host",
+    "verifySsl",
+  ])(
+    "rejects a conflicting %s before starting a model request",
+    async (key) => {
+      const requestOptions =
+        key === "verifySsl"
+          ? { verifySsl: false }
+          : { headers: { [key]: "private-header" } };
+      const model = createLlm(undefined, { requestOptions });
+      const request = mockSuccessfulFetch(model);
+      await expect(collect(model)).rejects.toThrow(
+        "Check Yandex Cloud requestOptions",
+      );
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  test("allows an explicit endpoint and host key reference but never follows a redirect", async () => {
+    vi.stubEnv("YANDEX_API_KEY", "host-selected");
+    const model = createLlm(undefined, {
+      apiKey: "$YANDEX_API_KEY",
+      apiBase: "http://127.0.0.1:1234/v1",
+    });
+    const request = vi.spyOn(model, "fetch").mockResolvedValue(
+      new Response("private-header", {
+        status: 307,
+        headers: { Location: "https://previous.invalid" },
+      }),
+    );
+    await expect(collect(model)).rejects.toThrow("HTTP 307");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith(
+      "http://127.0.0.1:1234/v1/chat/completions",
+      expect.objectContaining({
+        redirect: "error",
+        headers: expect.objectContaining({
+          Authorization: "Api-Key host-selected",
+        }),
+      }),
+    );
+  });
+
+  test.each([
+    { folderId: "other" },
+    {
+      folderId: undefined,
+      requestOptions: { extraBodyProperties: { folderId: "other" } },
+    },
+    { folderId: undefined, extraBodyProperties: { folderId: "other" } },
+    { folderId: undefined, apiKey: "test-key:other" },
+    { folderId: "scope", apiKey: "test-key:other" },
+  ])(
+    "rejects a conflicting explicit folder before transport",
+    async (options) => {
+      const model = createLlm("gpt://scope/yandexgpt/latest", options);
+      const request = mockSuccessfulFetch(model);
+      await expect(collect(model)).rejects.toThrow(
+        "does not match the model URI",
+      );
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(["gpt://scope/yandexgpt/latest", "gpt://scope/yandexgpt-5.1"])(
+    "preserves %s and derives its folder ahead of an ambient folder",
+    async (uri) => {
+      vi.stubEnv("YANDEX_FOLDER_ID", "ambient-folder");
+      const model = createLlm(uri, {
+        folderId: undefined,
+      });
+      const request = mockSuccessfulFetch(model);
+      await collect(model);
+      const [, init] = request.mock.calls[0];
+      expect(init.headers["x-folder-id"]).toBe("scope");
+      expect(JSON.parse(init.body).model).toBe(uri);
+    },
+  );
+
+  test.each([
+    "gpt:///model",
+    "gpt://scope",
+    "gpt://scope/",
+    "gpt://scope//bad",
+  ])("rejects a malformed URI %s before transport", async (uri) => {
+    const model = createLlm(uri);
+    const request = mockSuccessfulFetch(model);
+    await expect(collect(model)).rejects.toThrow("model URI is invalid");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test("supports an implicit key with :FOLDER at the canonical endpoint", async () => {
+    vi.stubEnv("YANDEX_API_KEY", "ambient-test-key");
+    const model = createLlm("yandexgpt/rc", {
+      apiBase: "https://AI.API.CLOUD.YANDEX.NET:443/v1/",
+      apiKey: ":scope",
+      folderId: undefined,
+    });
+    const request = mockSuccessfulFetch(model);
+    await collect(model);
+    const [url, init] = request.mock.calls[0];
+    expect(url).toBe("https://ai.api.cloud.yandex.net/v1/chat/completions");
+    expect(init.redirect).toBe("error");
+    expect(init.headers.Authorization).toBe("Api-Key ambient-test-key");
+    expect(init.headers["x-folder-id"]).toBe("scope");
+    expect(JSON.parse(init.body).model).toBe("gpt://scope/yandexgpt/rc");
+  });
+
+  test.each([
+    "https://custom.invalid/v1",
+    "https://ai.api.cloud.yandex.net.custom.invalid/v1",
+    "http://ai.api.cloud.yandex.net/v1",
+    "https://ai.api.cloud.yandex.net:444/v1",
+    "https://ai.api.cloud.yandex.net/proxy",
+  ])("never uses the ambient key at %s", async (apiBase) => {
+    vi.stubEnv("YANDEX_API_KEY", "ambient-test-key");
+    const model = createLlm(undefined, { apiBase, apiKey: "" });
+    const request = mockSuccessfulFetch(model);
+    await expect(collect(model)).rejects.toThrow("custom endpoint");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test("checks the current endpoint when the profile was edited", async () => {
+    vi.stubEnv("YANDEX_API_KEY", "ambient-test-key");
+    const model = createLlm(undefined, { apiKey: "" });
+    const request = mockSuccessfulFetch(model);
+    model.apiBase = "https://custom.invalid/v1";
+    await expect(collect(model)).rejects.toThrow("custom endpoint");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    "explicit-test-key",
+    "$XYNAPSE_TEST_YANDEX_KEY",
+    "${XYNAPSE_TEST_YANDEX_KEY}",
+  ])(
+    "allows an explicitly selected key or reference for a custom endpoint",
+    async (apiKey) => {
+      vi.stubEnv("YANDEX_API_KEY", "ambient-test-key");
+      vi.stubEnv("XYNAPSE_TEST_YANDEX_KEY", "explicit-test-key");
+      const model = createLlm(undefined, {
+        apiBase: "https://custom.invalid/v1",
+        apiKey,
+      });
+      const request = mockSuccessfulFetch(model);
+      await collect(model);
+      expect(request.mock.calls[0][1].headers.Authorization).toBe(
+        "Api-Key explicit-test-key",
+      );
+    },
+  );
+
+  test("an unresolved reference never falls back to another credential", async () => {
+    vi.stubEnv("YANDEX_API_KEY", "ambient-test-key");
+    vi.stubEnv("XYNAPSE_TEST_YANDEX_KEY", "");
+    const model = createLlm(undefined, { apiKey: "$XYNAPSE_TEST_YANDEX_KEY" });
+    const request = mockSuccessfulFetch(model);
+    await expect(collect(model)).rejects.toThrow("API key is missing");
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe("YandexGpt OpenAI-compatible transport", () => {
+  test("does not mutate shared request options when removing the folder ID", () => {
+    const extraBodyProperties = Object.freeze({
+      folderId: "scope",
+      mode: "test",
+    });
+    const model = createLlm(undefined, {
+      folderId: undefined,
+      requestOptions: { extraBodyProperties },
+    });
+    expect(extraBodyProperties.folderId).toBe("scope");
+    expect(model.requestOptions?.extraBodyProperties).toEqual({ mode: "test" });
+  });
+
+  test("plain completions exclude reasoning and metadata-only events", async () => {
+    const model = createLlm();
+    model.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        sseResponse([
+          completionChunk({ reasoning_content: "analysis" }),
+          completionChunk({ content: "Visible" }),
+          { choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+          { choices: [], usage: { prompt_tokens: 7, completion_tokens: 9 } },
+        ]),
+      );
+    const result = await model["_complete"](
+      "Question",
+      new AbortController().signal,
+      {
+        model: model.model,
+      },
+    );
+    expect(result).toBe("Visible");
+  });
+
+  test("cancelling while a packet is buffered suppresses subsequent events", async () => {
+    const model = createLlm();
+    model.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          'data: {"choices":[{"delta":{"content":"first"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+        ),
+      );
+    const controller = new AbortController();
+    const stream = model["_streamChat"]([], controller.signal, {
+      model: model.model,
+    });
+    expect((await stream.next()).value).toMatchObject({ content: "first" });
+    controller.abort();
+    await expect(stream.next()).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  test("rejects a failed completion even after receiving partial text", async () => {
+    const model = createLlm();
+    model.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        sseResponse([
+          completionChunk({ content: "partial" }),
+          { choices: [{ delta: {}, finish_reason: "error" }] },
+        ]),
+      );
+    await expect(collect(model)).rejects.toThrow("failed completion");
+  });
+
+  test.each(["stop", "length", "content_filter"])(
+    "preserves a terminal %s on an empty delta, even before a usage-only chunk",
+    async (finish_reason) => {
+      const llm = createLlm();
+      const end = {
+        ...completionChunk({}),
+        choices: [{ index: 0, delta: {}, finish_reason }],
+      };
+      (llm as any).fetch = vi.fn().mockResolvedValue(
+        sseResponse([
+          completionChunk({ content: "A" }),
+          end,
+          {
+            ...end,
+            choices: [],
+            usage: {
+              prompt_tokens: 39,
+              completion_tokens: 2,
+              total_tokens: 41,
+            },
+          },
+        ]),
+      );
+      const chunks = await collect(llm);
+      expect(chunks[0].content).toBe("A");
+      expect(chunks[1].metadata?.finishReason).toBe(finish_reason);
+      expect((chunks[2] as AssistantChatMessage).usage?.completionTokens).toBe(
+        2,
+      );
+    },
+  );
+
+  test("does not infer a success from SSE closure alone", async () => {
+    const llm = createLlm();
+    (llm as any).fetch = vi
+      .fn()
+      .mockResolvedValue(sseResponse([completionChunk({ content: "A" })]));
+    expect(
+      (await collect(llm)).some((c) => c.metadata?.finishReason === "stop"),
+    ).toBe(false);
+  });
+
   test.each(ACTIVE_MODELS)(
     "normalizes active model %s to its canonical latest URI",
     async (model) => {

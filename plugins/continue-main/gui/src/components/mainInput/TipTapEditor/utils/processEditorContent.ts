@@ -11,6 +11,7 @@ import {
 import { ctxItemToRifWithContents } from "core/commands/util";
 import { getUriDescription } from "core/util/uri";
 import { CodeBlock, Mention, PromptBlock } from "../extensions";
+import { firstUserText } from "./planningInput";
 import { GetContextRequest } from "./types";
 
 interface MentionAttrs {
@@ -21,35 +22,32 @@ interface MentionAttrs {
 }
 
 function resolvePromptBlock(p: JSONContent): string | undefined {
-  return p.attrs?.item.name;
+  return p.attrs?.item?.name;
 }
 
-function resolveParagraph(p: JSONContent): [string, GetContextRequest[]] {
+function resolveParagraph(p: JSONContent) {
   const contextRequests: GetContextRequest[] = [];
 
-  const text = (p.content || [])
-    .map((child) => {
-      switch (child.type) {
-        case Text.name:
-          return child.text;
-        case Mention.name:
-          const attrs = child.attrs as MentionAttrs;
-          contextRequests.push({
-            provider:
-              attrs.itemType === "contextProvider" ? attrs.id : attrs.itemType!,
-            query: attrs.query,
-          });
-          return child.attrs?.renderInlineAs ?? child.attrs?.label;
+  const segments = (p.content || []).map((child) => {
+    switch (child.type) {
+      case Text.name:
+        return child.text;
+      case Mention.name:
+        const attrs = child.attrs as MentionAttrs;
+        contextRequests.push({
+          provider:
+            attrs.itemType === "contextProvider" ? attrs.id : attrs.itemType!,
+          query: attrs.query,
+        });
+        return child.attrs?.renderInlineAs ?? child.attrs?.label;
 
-        default:
-          console.warn("Unexpected child type", child.type);
-          return "";
-      }
-    })
-    .join("")
-    .trimStart();
+      default:
+        console.warn("Unexpected child type", child.type);
+        return "";
+    }
+  });
 
-  return [text, contextRequests];
+  return { segments, requests: contextRequests };
 }
 
 export function processEditorContent(editorState: JSONContent) {
@@ -59,6 +57,9 @@ export function processEditorContent(editorState: JSONContent) {
   let promptBlockContent: string | undefined;
 
   const parts: MessagePart[] = [];
+  // Only user paragraphs can supply a planner task or flags. The full
+  // display text still includes selections in their original positions.
+  const paragraphs: string[] = [];
   for (const p of editorState?.content || []) {
     switch (p.type) {
       case PromptBlock.name:
@@ -67,9 +68,16 @@ export function processEditorContent(editorState: JSONContent) {
         promptBlockContent = p.attrs?.item?.content || undefined;
         break;
       case Paragraph.name:
-        const [text, ctxItems] = resolveParagraph(p);
+        const { segments, requests } = resolveParagraph(p);
+        const raw = segments.join("");
+        const offset = paragraphs.length ? 0 : firstUserText(p.content);
+        if (offset >= 0) {
+          // Leading mentions are still attached by contextRequests.
+          paragraphs.push(offset ? segments.slice(offset).join("") : raw);
+        }
+        const text = raw.trimStart();
 
-        contextRequests.push(...ctxItems);
+        contextRequests.push(...requests);
 
         if (text) {
           // Merge with previous text part if possible
@@ -88,6 +96,9 @@ export function processEditorContent(editorState: JSONContent) {
 
         const contextItem = p.attrs.item as ContextItemWithId;
         const rif = ctxItemToRifWithContents(contextItem, true);
+        if (p.attrs.selectionRange?.start && p.attrs.selectionRange?.end) {
+          rif.range = p.attrs.selectionRange;
+        }
         selectedCode.push(rif);
 
         // If editing, only include in selectedCode
@@ -99,7 +110,9 @@ export function processEditorContent(editorState: JSONContent) {
           rif.filepath,
           window.workspacePaths ?? [],
         );
-        const codeText = `\n\`\`\`${extension} ${relativePathOrBasename} (${rif.range.start.line + 1}-${rif.range.end.line + 1})\n${contextItem.content}\n\`\`\`\n`;
+        const codeText = `\n\`\`\`${extension} ${relativePathOrBasename} (${
+          rif.range.start.line + 1
+        }-${rif.range.end.line + 1})\n${contextItem.content}\n\`\`\`\n`;
 
         if (parts[parts.length - 1]?.type === "text") {
           (parts[parts.length - 1] as TextMessagePart).text += "\n" + codeText;
@@ -119,5 +132,12 @@ export function processEditorContent(editorState: JSONContent) {
     }
   }
 
-  return { parts, contextRequests, selectedCode, slashCommandName, promptBlockContent };
+  return {
+    parts,
+    contextRequests,
+    selectedCode,
+    slashCommandName,
+    promptBlockContent,
+    plannerTask: paragraphs.join("\n").trimStart(),
+  };
 }

@@ -1,0 +1,421 @@
+.arch-modal.xy-replay {
+  width: min(580px, calc(100vw - 18px));
+}
+.arch-modal.xy-replay .xy-glyph,
+.arch-modal .xy-letter {
+  color: var(--ap-purple);
+  background: var(--ap-soft);
+}
+.arch-modal .xy-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--ap-surface);
+  border: 1px solid var(--ap-line);
+  margin: 12px 0;
+}
+.arch-modal .xy-tabs button {
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ap-mute);
+  padding: 7px 4px;
+}
+.arch-modal .xy-tabs button[aria-pressed="true"] {
+  border-color: var(--ap-line);
+  background: var(--ap-hover);
+  color: var(--ap-text);
+  box-shadow: 0 2px 6px #0001;
+}
+.arch-modal .xy-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+.arch-modal .xy-filters label {
+  flex: 1 1 152px;
+  min-width: 0;
+  color: var(--ap-mute);
+  font-size: 11.5px;
+}
+.arch-modal .xy-filters label span {
+  min-width: 0;
+  position: relative;
+}
+.arch-modal .xy-filters select {
+  appearance: none;
+  display: block;
+  width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding-right: 24px;
+}
+.arch-modal .xy-filters label svg {
+  width: 13px;
+  height: 13px;
+  position: absolute;
+  right: 9px;
+  top: calc(50% - 6px);
+  pointer-events: none;
+}
+.arch-modal .xy-case {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.arch-modal .xy-case h3 {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.arch-modal .xy-saving {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.arch-modal .xy-case > .xy-saving {
+  background: linear-gradient(110deg, var(--ap-tint), var(--ap-surface));
+  border: 1px solid var(--ap-focus-line);
+  border-radius: var(--ap-radius);
+  padding: 14px;
+}
+.arch-modal .xy-saving-head,
+.arch-modal .xy-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.arch-modal .xy-saving-head > span {
+  display: flex;
+  align-items: baseline;
+  color: var(--ap-mute);
+  gap: 6px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.xy-saving-head b {
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--ap-text);
+}
+.xy-saving-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 7px;
+  background: var(--ap-focus);
+  color: var(--ap-on);
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.xy-saving-head strong svg,
+.xy-score-body svg,
+.xy-cert svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  stroke-width: 2;
+}
+.xy-ticks {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+.xy-ticks i {
+  display: block;
+  flex: 1;
+  height: 13px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    130deg,
+    var(--ap-focus-line),
+    var(--ap-focus-line) 2px,
+    var(--ap-tint) 2px,
+    var(--ap-tint) 5px
+  );
+}
+.xy-ticks i[data-used="true"] {
+  background: var(--ap-purple);
+}
+.arch-modal .xy-key {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ap-mute);
+}
+.xy-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.xy-key span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ap-purple);
+}
+.xy-key span + span::before {
+  background: var(--ap-focus);
+}
+.arch-modal .xy-eyebrow {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ap-mute);
+  font-weight: 600;
+}
+.xy-eyebrow span + span {
+  color: var(--ap-purple);
+}
+.arch-modal .xy-note > div {
+  border-top: 1px solid var(--ap-line);
+  padding-block: 7px;
+  font-size: 12px;
+}
+.arch-modal .xy-note p {
+  font-size: 12px;
+  color: var(--ap-mute);
+}
+.xy-bounds {
+  display: grid;
+  gap: 10px;
+}
+.xy-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ap-mute);
+  font-size: 12px;
+}
+.xy-score-body {
+  flex: 1;
+  min-width: 0;
+}
+.xy-score-body > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.xy-score > b {
+  min-width: 34px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 550;
+}
+.xy-track {
+  width: 100%;
+  margin-top: 5px;
+  height: 5px;
+  position: relative;
+  display: block;
+  background: var(--ap-hover);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.xy-track i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: var(--ap-focus-line);
+  transition: width 0.18s ease-out;
+  border-radius: 3px;
+}
+.xy-track i + i {
+  background: var(--ap-purple);
+}
+.xy-score[data-leader="true"] {
+  color: var(--ap-focus);
+  font-weight: 600;
+}
+.xy-score[data-leader="true"] .xy-letter {
+  color: var(--ap-on);
+  background: var(--ap-focus);
+}
+.arch-modal .xy-cert {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--ap-mute);
+  font-size: 12px;
+}
+.xy-cert svg {
+  color: var(--ap-focus);
+  margin-top: 2px;
+}
+.xy-cert b {
+  color: var(--ap-text);
+  display: block;
+  margin-bottom: 2px;
+}
+.arch-modal .xy-score-card > div[aria-live] {
+  padding: 10px 0 0;
+  border-top: 1px solid var(--ap-line);
+  font-size: 12px;
+}
+.arch-modal .xy-player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.arch-modal .xy-player button {
+  padding: 7px;
+}
+.arch-modal .xy-player input {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+  accent-color: var(--ap-focus);
+  height: 18px;
+}
+.arch-modal .xy-metrics {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.xy-metrics div {
+  display: grid;
+  align-content: space-between;
+  gap: 5px;
+  background: var(--ap-surface);
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ap-line);
+}
+.xy-metrics b {
+  font-size: 21px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.arch-modal .xy-rows {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 12px;
+  border: 1px solid var(--ap-line);
+  padding: 5px;
+}
+.arch-modal .xy-rows > button,
+.arch-modal .xy-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 40px;
+  gap: 5px;
+  text-align: right;
+  padding: 8px;
+  border: none;
+}
+.arch-modal .xy-rows > div {
+  color: var(--ap-mute);
+  font-size: 11.5px;
+}
+.xy-rows :is(button, div) > :first-child {
+  text-align: left;
+}
+.xy-rows button b {
+  color: var(--ap-focus);
+}
+.arch-modal .xy-log {
+  font: 12px/1.5 var(--vscode-editor-font-family, monospace);
+  color: var(--ap-mute);
+}
+.arch-modal footer.xy-replay-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ap-mute);
+  font-size: 11.5px;
+}
+@media (max-width: 375px) {
+  .arch-modal .xy-case > .xy-saving {
+    padding: 10px;
+  }
+  .arch-modal .xy-case h3 {
+    font-size: 14px;
+  }
+  .arch-modal .xy-filters label {
+    flex-basis: 120px;
+  }
+  .arch-modal.xy-replay .xy-filters select {
+    font-size: 11px;
+    padding-left: 7px;
+  }
+  .arch-modal .xy-saving-head > span {
+    font-size: 12px;
+  }
+  .arch-modal .xy-key {
+    font-size: 11px;
+  }
+  .xy-saving-head b {
+    font-size: 22px;
+  }
+  .xy-ticks {
+    gap: 3px;
+  }
+  .xy-score {
+    gap: 7px;
+  }
+  .xy-score .xy-letter {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+.arch-modal .xy-playline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.arch-modal .xy-playline > .xy-player {
+  flex: 1 1 144px;
+  gap: 7px;
+}
+.arch-modal .xy-playline .arch-actions {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+}
+.arch-modal .xy-playline > .arch-actions > button {
+  flex: auto;
+  font-size: 12px;
+  padding: 7px;
+}
+.arch-modal .xy-playline button:last-of-type:not(:first-child):not(:disabled) {
+  color: var(--ap-focus);
+  border-color: var(--ap-focus-line);
+}
+.arch-modal .xy-replay-foot {
+  line-height: 1.35;
+}
+.arch-modal.xy-replay .xy-tabs {
+  margin-block: 8px 13px;
+}
+.arch-modal .xy-case > .xy-score-card {
+  gap: 11px;
+}
+.arch-modal .xy-case > .xy-saving {
+  gap: 8px;
+  padding: 12px;
+}
+.arch-modal .xy-ticks {
+  gap: 3px;
+}
+.arch-modal.xy-replay .xy-player input {
+  width: 0;
+}
+@media (max-width: 440px) {
+  .arch-modal .xy-playline > .xy-player {
+    flex-basis: 100%;
+  }
+  .arch-modal .xy-filters label {
+    flex-basis: 122px;
+  }
+}

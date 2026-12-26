@@ -1,4 +1,5 @@
-import { HTMLInputTypeAttribute } from "react";
+import type { JSONModelDescription } from "core";
+import type { HTMLInputTypeAttribute } from "react";
 import { ModelProviderTags } from "../../../components/modelSelection/utils";
 import { completionParamsInputs } from "./completionParamsInputs";
 import type { ModelPackage } from "./models";
@@ -7,7 +8,22 @@ import { getOpenRouterModelsList } from "./openRouterModel";
 
 export interface InputDescriptor {
   inputType: HTMLInputTypeAttribute;
-  key: string;
+  key:
+    | "apiKey"
+    | "folderId"
+    | "apiBase"
+    | "deployment"
+    | "apiVersion"
+    | "deploymentId"
+    | "region"
+    | "projectId"
+    | "contextLength"
+    | `completionOptions.${
+        | "temperature"
+        | "topP"
+        | "topK"
+        | "frequencyPenalty"
+        | "presencePenalty"}`;
   label: string;
   placeholder?: string;
   defaultValue?: string | number;
@@ -17,7 +33,6 @@ export interface InputDescriptor {
   options?: string[];
   required?: boolean;
   description?: string;
-  [key: string]: any;
 }
 
 export interface ProviderInfo {
@@ -28,7 +43,7 @@ export interface ProviderInfo {
   longDescription?: string;
   tags?: ModelProviderTags[];
   packages: ModelPackage[];
-  params?: any;
+  params?: Partial<JSONModelDescription>;
   collectInputFor?: InputDescriptor[];
   refPage?: string;
   apiKeyUrl?: string;
@@ -41,36 +56,11 @@ const openSourceModels = Object.values(models).filter(
   ({ isOpenSource }) => isOpenSource,
 );
 
-// Initialize OpenRouter models placeholder with a loading placeholder
-const OPENROUTER_LOADING_PLACEHOLDER: ModelPackage = {
-  title: "Loading models...",
-  description: "Fetching available models from OpenRouter",
-  params: {
-    model: "placeholder",
-    contextLength: 0,
-  },
-  isOpenSource: false,
-};
-
-let openRouterModelsList: ModelPackage[] = [OPENROUTER_LOADING_PLACEHOLDER];
-
-/**
- * Initialize OpenRouter models by fetching from the API
- * This should be called once when the component mounts
- */
+// The manual connection flow accepts a model ID even when no catalog is loaded.
 export async function initializeOpenRouterModels() {
-  try {
-    const models = await getOpenRouterModelsList();
-    if (models.length > 0) {
-      openRouterModelsList = models;
-      // Update the providers object with the fetched models
-      if (providers.openrouter) {
-        providers.openrouter.packages = openRouterModelsList;
-      }
-    }
-  } catch (error) {
-    console.error("Failed to initialize OpenRouter models:", error);
-    // Keep placeholder on error so the UI doesn't break
+  const available = await getOpenRouterModelsList();
+  if (available.length && providers.openrouter) {
+    providers.openrouter.packages = available;
   }
 }
 
@@ -82,87 +72,50 @@ export const apiBaseInput: InputDescriptor = {
   required: false,
 };
 
+const yandex: ProviderInfo = {
+  title: "Yandex Cloud",
+  provider: "yandex_gpt",
+  description:
+    "Yandex Cloud AI Studio — 10 current language models with tool calling",
+  longDescription:
+    "10 current language models via Yandex Cloud: YandexGPT 5, Alice AI, DeepSeek V4 Flash, Qwen3/3.6, and gpt-oss. Get API credentials in [Yandex Cloud Console](https://console.yandex.cloud/).",
+  icon: "yandex-cloud.png",
+  tags: [ModelProviderTags.RequiresApiKey],
+  collectInputFor: [
+    {
+      inputType: "text",
+      key: "apiKey",
+      label: "API Key",
+      placeholder: "Enter your Yandex API key",
+      required: true,
+    },
+    {
+      inputType: "text",
+      key: "folderId",
+      label: "Folder ID",
+      placeholder: "Enter your Yandex Cloud Folder ID",
+      required: true,
+    },
+    ...completionParamsInputsConfigs,
+  ],
+  packages: [
+    models.yandexgptPro5,
+    models.yandexgptPro51,
+    models.yandexgptLite5,
+    models.aliceAiLlm,
+    models.aliceAiLlmFlash,
+    models.deepseekV4Flash,
+    models.qwen3235b,
+    models.qwen3635b,
+    models.gptOss120b,
+    models.gptOss20b,
+  ],
+  apiKeyUrl: "https://console.yandex.cloud/",
+};
+
 export const providers: Partial<Record<string, ProviderInfo>> = {
-  yandex_gpt: {
-    title: "Yandex Cloud",
-    provider: "yandex_gpt",
-    description:
-      "Yandex Cloud AI Studio — 10 current language models with tool calling",
-    longDescription:
-      "10 current language models via Yandex Cloud: YandexGPT 5, Alice AI, DeepSeek V4 Flash, Qwen3/3.6, and gpt-oss. Get API credentials in [Yandex Cloud Console](https://console.yandex.cloud/).",
-    icon: "yandex-cloud.png",
-    tags: [ModelProviderTags.RequiresApiKey],
-    collectInputFor: [
-      {
-        inputType: "text",
-        key: "apiKey",
-        label: "API Key",
-        placeholder: "Enter your Yandex API key",
-        required: true,
-      },
-      {
-        inputType: "text",
-        key: "folderId",
-        label: "Folder ID",
-        placeholder: "Enter your Yandex Cloud Folder ID",
-        required: true,
-      },
-      ...completionParamsInputsConfigs,
-    ],
-    packages: [
-      models.yandexgptPro5,
-      models.yandexgptPro51,
-      models.yandexgptLite5,
-      models.aliceAiLlm,
-      models.aliceAiLlmFlash,
-      models.deepseekV4Flash,
-      models.qwen3235b,
-      models.qwen3635b,
-      models.gptOss120b,
-      models.gptOss20b,
-    ],
-    apiKeyUrl: "https://console.yandex.cloud/",
-  },
-  yandexgpt: {
-    title: "Yandex Cloud",
-    provider: "yandex_gpt",
-    description:
-      "Yandex Cloud AI Studio — 10 current language models with tool calling",
-    longDescription:
-      "10 current language models via Yandex Cloud: YandexGPT 5, Alice AI, DeepSeek V4 Flash, Qwen3/3.6, and gpt-oss. Get API credentials in [Yandex Cloud Console](https://console.yandex.cloud/).",
-    icon: "yandex-cloud.png",
-    tags: [ModelProviderTags.RequiresApiKey],
-    collectInputFor: [
-      {
-        inputType: "text",
-        key: "apiKey",
-        label: "API Key",
-        placeholder: "Enter your Yandex API key",
-        required: true,
-      },
-      {
-        inputType: "text",
-        key: "folderId",
-        label: "Folder ID",
-        placeholder: "Enter your Yandex Cloud Folder ID",
-        required: true,
-      },
-      ...completionParamsInputsConfigs,
-    ],
-    packages: [
-      models.yandexgptPro5,
-      models.yandexgptPro51,
-      models.yandexgptLite5,
-      models.aliceAiLlm,
-      models.aliceAiLlmFlash,
-      models.deepseekV4Flash,
-      models.qwen3235b,
-      models.qwen3635b,
-      models.gptOss120b,
-      models.gptOss20b,
-    ],
-    apiKeyUrl: "https://console.yandex.cloud/",
-  },
+  yandex_gpt: yandex,
+  yandexgpt: yandex, // Keep legacy profile lookups working.
   gigachat: {
     title: "GigaChat",
     provider: "gigachat",
@@ -189,7 +142,7 @@ export const providers: Partial<Record<string, ProviderInfo>> = {
     provider: "cometapi",
     description: "500+ AI Model API,All In One API. Just In CometAPI",
     longDescription:
-      "Unified Access to Leading AI Models, see [here](https://www.cometapi.com/?utm_source=continue&utm_medium=integration&utm_campaign=cometapi_integration&utm_content=continue_plugin) for more details.",
+      "Explore the model catalog at [CometAPI](https://www.cometapi.com/).",
     icon: "cometapi.png",
     tags: [ModelProviderTags.RequiresApiKey],
     collectInputFor: [
@@ -326,14 +279,15 @@ export const providers: Partial<Record<string, ProviderInfo>> = {
       },
       ...completionParamsInputsConfigs,
     ],
-    packages: openRouterModelsList,
+    packages: [],
   },
 
   moonshot: {
     title: "Moonshot",
     provider: "moonshot",
     description: "Use the Moonshot API for LLMs",
-    longDescription: `[Visit our documentation](https://docs.continue.dev/reference/Model%20Providers/moonshot) for information on obtaining an API key.`,
+    longDescription:
+      "See the [Moonshot documentation](https://docs.moonshot.cn/docs/getting-started) for API access.",
     icon: "moonshot.png",
     tags: [ModelProviderTags.RequiresApiKey],
     refPage: "moonshot",
@@ -471,7 +425,7 @@ export const providers: Partial<Record<string, ProviderInfo>> = {
     provider: "azure",
     description:
       "Azure OpenAI Service offers industry-leading coding and language AI models that you can fine-tune to your specific needs for a variety of use cases.",
-    longDescription: `[Visit our documentation](https://docs.continue.dev/reference/Model%20Providers/azure) for information on obtaining an API key.
+    longDescription: `Use your Azure endpoint, API key and deployment name.
 
 Select the \`GPT-4o\` model below to complete your provider configuration, but note that this will not affect the specific model you need to select when creating your Azure deployment.`,
     icon: "azure.png",
@@ -548,7 +502,7 @@ Select the \`GPT-4o\` model below to complete your provider configuration, but n
       models.mistral8x7b,
       models.mistral7b,
     ],
-    apiKeyUrl: "https://console.mistral.ai/codestral",
+    apiKeyUrl: "https://console.mistral.ai/",
   },
   mimo: {
     title: "Xiaomi Mimo",
@@ -715,10 +669,7 @@ Select the \`GPT-4o\` model below to complete your provider configuration, but n
       models.llama31Chat,
       models.codeLlamaInstruct,
       models.mistralOs,
-    ].map((p) => {
-      p.params.contextLength = 4096;
-      return p;
-    }),
+    ].map((p) => ({ ...p, params: { ...p.params, contextLength: 4096 } })),
     apiKeyUrl: "https://api.together.xyz/settings/api-keys",
   },
   ncompass: {
@@ -747,10 +698,7 @@ Select the \`GPT-4o\` model below to complete your provider configuration, but n
       models.llama318bChat,
       models.llama3370bChat,
       models.Qwen25Coder32b,
-    ].map((p) => {
-      p.params.contextLength = 4096;
-      return p;
-    }),
+    ].map((p) => ({ ...p, params: { ...p.params, contextLength: 4096 } })),
     apiKeyUrl: "https://app.ncompass.tech/api-settings",
   },
   novita: {
@@ -780,10 +728,7 @@ Select the \`GPT-4o\` model below to complete your provider configuration, but n
       models.mistralChat,
       models.deepseekR1Chat,
       models.deepseekV3Chat,
-    ].map((p) => {
-      p.params.contextLength = 4096;
-      return p;
-    }),
+    ].map((p) => ({ ...p, params: { ...p.params, contextLength: 4096 } })),
     apiKeyUrl:
       "https://novita.ai/settings/key-management?utm_source=xynapse&utm_medium=readme&utm_campaign=xynapse_link",
   },
@@ -901,7 +846,14 @@ Select the \`GPT-4o\` model below to complete your provider configuration, but n
       },
       ...openSourceModels,
     ],
-    collectInputFor: [...completionParamsInputsConfigs],
+    collectInputFor: [
+      {
+        ...apiBaseInput,
+        defaultValue: "http://localhost:1234/v1/",
+        required: true,
+      },
+      ...completionParamsInputsConfigs,
+    ],
     downloadUrl: "https://lmstudio.ai/",
   },
   llamafile: {
@@ -971,7 +923,7 @@ After it's up and running, you can start using Xynapse.`,
     downloadUrl: "https://github.com/ggerganov/llama.cpp",
   },
   "openai-aiohttp": {
-    title: "Other OpenAI-compatible API",
+    title: "OpenAI-compatible API",
     provider: "openai",
     description:
       "If you are using any other OpenAI-compatible API, for example text-gen-webui, FastChat, LocalAI, or llama-cpp-python, you can simply enter your server URL",
@@ -988,6 +940,13 @@ After it's up and running, you can start using Xynapse.`,
       {
         ...apiBaseInput,
         defaultValue: "http://localhost:8000/v1/",
+        required: true,
+      },
+      {
+        inputType: "password",
+        key: "apiKey",
+        label: "API key",
+        placeholder: "Leave blank for a server without authentication",
       },
       ...completionParamsInputsConfigs,
     ],
@@ -1074,7 +1033,8 @@ To get started, [register](https://dataplatform.cloud.ibm.com/registration/stepo
     refPage: "sambanova",
     description: "Use SambaNova Cloud for fast inference performance",
     icon: "sambanova.png",
-    longDescription: `The SambaNova Cloud is a cloud platform for running large open source AI models with the world record performance and zero data retention. You can sign up [here](http://cloud.sambanova.ai?utm_source=continue&utm_medium=external&utm_campaign=cloud_signup)`,
+    longDescription:
+      "Sign up at [SambaNova Cloud](https://cloud.sambanova.ai/).",
     tags: [ModelProviderTags.RequiresApiKey, ModelProviderTags.OpenSource],
     params: {
       apiKey: "",

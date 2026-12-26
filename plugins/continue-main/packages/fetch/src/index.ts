@@ -9,6 +9,8 @@ import patchedFetch from "./node-fetch-patch.js";
 
 import { fetchwithRequestOptions } from "./fetch.js";
 
+export { parseSse } from "./sse.js";
+
 export {
   fetchwithRequestOptions,
   patchedFetch,

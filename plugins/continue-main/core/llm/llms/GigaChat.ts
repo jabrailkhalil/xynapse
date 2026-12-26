@@ -1,11 +1,13 @@
+import { parseSse } from "@xynapse/fetch";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
-import { StringDecoder } from "node:string_decoder";
 import { ChatMessage, CompletionOptions, LLMOptions } from "../../index.js";
+import { renderChatMessage } from "../../util/messageContent.js";
 import { PublicError } from "../../util/publicError.js";
 import { BaseLLM } from "../index.js";
-import { fromChatCompletionChunk } from "../openaiTypeConverters.js";
+import { createChatCompletionConverter } from "../openaiTypeConverters.js";
+import { assistantText } from "./chatStream.js";
 
 class GigaChatLLM extends BaseLLM {
   static providerName = "gigachat";
@@ -149,15 +151,7 @@ class GigaChatLLM extends BaseLLM {
         role: ["system", "user", "assistant"].includes(msg.role)
           ? msg.role
           : "user",
-        content:
-          typeof msg.content === "string"
-            ? msg.content
-            : Array.isArray(msg.content)
-              ? msg.content
-                  .filter((part) => part.type === "text")
-                  .map((part) => (part as { text: string }).text)
-                  .join("\n")
-              : "",
+        content: renderChatMessage(msg),
       }));
   }
 
@@ -192,10 +186,16 @@ class GigaChatLLM extends BaseLLM {
       );
       this.checkStatus(response, "completion");
       let terminal = false;
-      for await (const value of this.parseSSE(response)) {
+      // GigaChat uses a native Node HTTP stream and requires a finish reason.
+      const convert = createChatCompletionConverter();
+      for await (const value of parseSse(response.setEncoding("utf8"), {
+        maxEventLength: 1_000_000,
+      })) {
         controller.signal.throwIfAborted();
+        if (typeof value !== "object" || Array.isArray(value))
+          throw new PublicError("GigaChat returned an invalid stream event.");
         const reason = value.choices?.[0]?.finish_reason;
-        if (value.error || reason === "error")
+        if (reason === "error")
           throw new PublicError(
             "GigaChat reported a failed completion. Try again.",
           );
@@ -217,8 +217,10 @@ class GigaChatLLM extends BaseLLM {
           if (reason === "blacklist")
             value.choices[0].finish_reason = "refusal";
         }
-        const chunk = fromChatCompletionChunk(value);
-        if (chunk) yield chunk;
+        for (const message of convert(value)) {
+          controller.signal.throwIfAborted();
+          yield message;
+        }
       }
       controller.signal.throwIfAborted();
       if (!terminal)
@@ -232,6 +234,8 @@ class GigaChatLLM extends BaseLLM {
         throw cancelled;
       }
       if (error instanceof PublicError) throw error;
+      if (response)
+        throw new PublicError("GigaChat completion stream failed. Try again.");
       throw new PublicError(
         "GigaChat connection failed. Check the connection and TLS certificates, then try again.",
       );
@@ -242,59 +246,14 @@ class GigaChatLLM extends BaseLLM {
     }
   }
 
-  private async *parseSSE(response: IncomingMessage): AsyncGenerator<any> {
-    const decoder = new StringDecoder("utf8");
-    let buffer = "";
-    for await (const part of response) {
-      buffer += decoder.write(Buffer.isBuffer(part) ? part : Buffer.from(part));
-      if (buffer.length > 1000000)
-        throw new PublicError("GigaChat returned an oversized stream event.");
-      let position: number;
-      while ((position = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, position).trimEnd();
-        buffer = buffer.slice(position + 1);
-        if (!line.startsWith("data:")) continue;
-        const data = line.slice(5).trim();
-        if (data === "[DONE]") return;
-        if (!data) continue;
-        let value: any;
-        try {
-          value = JSON.parse(data);
-        } catch {
-          throw new PublicError("GigaChat returned an invalid stream event.");
-        }
-        if (!value || typeof value !== "object")
-          throw new PublicError("GigaChat returned an invalid stream event.");
-        yield value;
-      }
-    }
-    buffer += decoder.end();
-    if (buffer.trim())
-      throw new PublicError("GigaChat stream ended with an incomplete event.");
-  }
-
   protected async *_streamComplete(
     prompt: string,
     signal: AbortSignal,
     options: CompletionOptions,
   ): AsyncGenerator<string> {
-    for await (const chunk of this._streamChat(
-      [{ role: "user", content: prompt }],
-      signal,
-      options,
-    )) {
-      if (typeof chunk.content === "string") yield chunk.content;
-    }
-  }
-  protected async _complete(
-    prompt: string,
-    signal: AbortSignal,
-    options: CompletionOptions,
-  ): Promise<string> {
-    let result = "";
-    for await (const chunk of this._streamComplete(prompt, signal, options))
-      result += chunk;
-    return result;
+    yield* assistantText(
+      this._streamChat([{ role: "user", content: prompt }], signal, options),
+    );
   }
 }
 export default GigaChatLLM;

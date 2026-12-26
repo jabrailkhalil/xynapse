@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createMockStore, getEmptyRootState } from "../../util/test/mockStore";
 import { streamResponseThunk } from "./streamResponse";
 import {
+  getRootStateWithXynapse,
   stabilizeSymbolUpdateActionOrder,
   withoutBackgroundErrorSave,
 } from "./streamResponseTestUtils";
@@ -44,7 +45,6 @@ import { unwrapResult } from "@reduxjs/toolkit";
 import posthog from "posthog-js";
 import { resolveEditorContent } from "../../components/mainInput/TipTapEditor/utils/resolveEditorContent";
 import { MockIdeMessenger } from "../../context/MockIdeMessenger";
-import { getRootStateWithXynapse } from "./streamResponse.test";
 
 const mockGetBaseSystemMessage = vi.mocked(getBaseSystemMessage);
 

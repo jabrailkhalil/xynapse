@@ -50,7 +50,7 @@ export class DocumentHistoryTracker {
    * @param documentPath The path of the document.
    * @param documentContent The new content to push to the document's history stack.
    * @param ast The new AST to push to the document's history stack.
-   * @throws Error if the document doesn't exist in the tracker.
+   * The first edit can precede a history entry when an editor opens.
    */
   public push(
     documentPath: string,
@@ -61,7 +61,6 @@ export class DocumentHistoryTracker {
     const documentHistory = this.documentContentHistoryMap.get(documentPath);
 
     if (!astHistory || !documentHistory) {
-      console.error(`Document ${documentPath} not found in AST tracker`);
       this.addDocument(documentPath, documentContent, ast);
       return; // Early return - document was added with initial state
     }
@@ -75,14 +74,12 @@ export class DocumentHistoryTracker {
    * Get the most recent AST of a document.
    *
    * @param documentPath The path of the document.
-   * @returns The most recent AST of the document.
-   * @throws Error if the document doesn't exist in the tracker.
+   * @returns The latest AST or null if the document has no parse history.
    */
   public getMostRecentAst(documentPath: string): Parser.Tree | null {
     const astHistory = this.documentAstMap.get(documentPath);
 
     if (!astHistory) {
-      console.error(`Document ${documentPath} not found in AST tracker`);
       return null;
     }
     if (astHistory.length === 0) {
@@ -95,17 +92,15 @@ export class DocumentHistoryTracker {
   }
 
   /**
-   * Get the most recent AST of a document.
+   * Get the last text recorded alongside a parsed tree.
    *
    * @param documentPath The path of the document.
-   * @returns The most recent document history of the document.
-   * @throws Error if the document doesn't exist in the tracker.
+   * @returns The latest snapshot or null for a new or unsupported document.
    */
   public getMostRecentDocumentHistory(documentPath: string): string | null {
     const documentHistory = this.documentContentHistoryMap.get(documentPath);
 
     if (!documentHistory) {
-      console.error(`Document ${documentPath} not found in AST tracker`);
       return null;
     }
     if (documentHistory.length === 0) {

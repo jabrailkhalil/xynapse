@@ -29,6 +29,10 @@ export const CodeBlock = Node.create({
       inputId: {
         default: "",
       },
+      selectionRange: {
+        default: null,
+        rendered: false,
+      },
     };
   },
 

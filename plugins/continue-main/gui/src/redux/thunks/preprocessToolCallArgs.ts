@@ -13,6 +13,7 @@ export async function preprocessToolCalls(
   dispatch: AppThunkDispatch,
   ideMessenger: IIdeMessenger,
   generatedToolCalls: ToolCallState[],
+  signal?: AbortSignal,
 ): Promise<void> {
   // Tool call pre-processing
   await Promise.all(
@@ -24,6 +25,7 @@ export async function preprocessToolCalls(
         toolName: tcState.toolCall.function.name,
         args: tcState.parsedArgs,
       });
+      if (signal?.aborted) return;
       if (result.status === "success") {
         preprocessedArgs = result.content.preprocessedArgs;
         errorMessage = result.content.errorMessage;

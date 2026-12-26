@@ -1,3 +1,4 @@
+import { isPlanner } from "../../components/mainInput/TipTapEditor/utils/planningInput";
 import { createAsyncThunk, unwrapResult } from "@reduxjs/toolkit";
 import { LLMFullCompletionOptions, ModelDescription } from "core";
 import { getRuleId } from "core/llm/rules/getSystemMessageWithRules";
@@ -6,7 +7,6 @@ import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
 import { selectActiveTools } from "../selectors/selectActiveTools";
 import { selectSelectedChatModel } from "../slices/configSlice";
 import {
-  abortStream,
   addPromptCompletionPair,
   errorToolCall,
   setActive,
@@ -35,6 +35,7 @@ import { callToolById } from "./callToolById";
 import { evaluateToolPolicies } from "./evaluateToolPolicies";
 import { preprocessToolCalls } from "./preprocessToolCallArgs";
 import { streamResponseAfterToolCall } from "./streamResponseAfterToolCall";
+import { streamLifetime } from "./streamLifetime";
 
 /**
  * Builds completion options with reasoning configuration based on session state and model capabilities.
@@ -87,10 +88,37 @@ export const streamNormalInput = createAsyncThunk<
       throw new Error(message);
     }
     const state = getState();
+    const { current } = streamLifetime(getState);
+    const { streamAborter } = state.session;
     const selectedChatModel = selectSelectedChatModel(state);
 
     if (!selectedChatModel) {
       throw new Error("No chat model selected");
+    }
+
+    if (isPlanner(legacySlashCommandData?.command)) {
+      // Planners build their own prompts from the task and selected context.
+      // Compiling an unrelated conversation under Chat's token limit can
+      // reject the request before any of the chosen roles even see it.
+      dispatch(setActive());
+      dispatch(setInlineErrorMessage(undefined));
+      const report = extra.ideMessenger.llmStreamChat(
+        {
+          title: selectedChatModel.title,
+          messages: [],
+          completionOptions: {},
+          legacySlashCommandData,
+          messageOptions: { precompiled: true },
+        },
+        streamAborter.signal,
+      );
+      // Report snippets are inert, including examples that resemble tool calls.
+      for await (const batch of report) {
+        if (!current() || !getState().session.isStreaming) return;
+        dispatch(streamUpdate(batch));
+      }
+      if (current()) dispatch(setInactive());
+      return;
     }
 
     // Get tools and filter them based on the selected model
@@ -139,7 +167,10 @@ export const streamNormalInput = createAsyncThunk<
       const workspaceDirs = await extra.ideMessenger.ide.getWorkspaceDirs();
       if (workspaceDirs && workspaceDirs.length > 0) {
         const dirPaths = workspaceDirs.map((dir) =>
-          decodeURIComponent(dir.replace(/^file:\/\/\//, "")).replace(/\/$/, ""),
+          decodeURIComponent(dir.replace(/^file:\/\/\//, "")).replace(
+            /\/$/,
+            "",
+          ),
         );
         systemMessageWithContext += `\n\n<workspace_info>\nCurrent workspace directories:\n${dirPaths.map((d) => `- ${d}`).join("\n")}\nAll relative file paths are resolved relative to these directories.\n</workspace_info>`;
       }
@@ -147,6 +178,7 @@ export const streamNormalInput = createAsyncThunk<
       // Ignore errors fetching workspace dirs
     }
 
+    if (!current()) return;
     const systemMessage = systemMessageWithContext;
 
     const withoutMessageIds = state.session.history.map((item) => {
@@ -178,6 +210,7 @@ export const streamNormalInput = createAsyncThunk<
       messages,
       options: completionOptions,
     });
+    if (!current()) return;
 
     if (precompiledRes.status === "error") {
       if (precompiledRes.error.includes("Not enough context")) {
@@ -196,7 +229,6 @@ export const streamNormalInput = createAsyncThunk<
     dispatch(setContextPercentage(contextPercentage));
 
     const start = Date.now();
-    const streamAborter = state.session.streamAborter;
     try {
       let gen = extra.ideMessenger.llmStreamChat(
         {
@@ -218,9 +250,11 @@ export const streamNormalInput = createAsyncThunk<
 
       let next = await gen.next();
       while (!next.done) {
-        if (!getState().session.isStreaming) {
-          dispatch(abortStream());
-          break;
+        if (!current() || !getState().session.isStreaming) {
+          // A provider can still produce a buffered chunk after cancellation.
+          // Close only this iterator, without waiting for provider cleanup.
+          void gen.return(undefined).catch(() => {});
+          return;
         }
 
         dispatch(streamUpdate(next.value));
@@ -228,7 +262,8 @@ export const streamNormalInput = createAsyncThunk<
       }
 
       // Attach prompt log and end thinking for reasoning models
-      if (next.done && next.value) {
+      if (!current() || !getState().session.isStreaming) return;
+      if (next.value) {
         dispatch(addPromptCompletionPair([next.value]));
 
         try {
@@ -257,6 +292,7 @@ export const streamNormalInput = createAsyncThunk<
         }
       }
     } catch (e) {
+      if (!current()) return;
       const toolCallsToCancel = selectCurrentToolCalls(getState());
       posthog.capture("stream_premature_close_error", {
         duration: (Date.now() - start) / 1000,
@@ -295,7 +331,7 @@ export const streamNormalInput = createAsyncThunk<
     // Tool call sequence:
     // 1. Mark generating tool calls as generated
     const state1 = getState();
-    if (streamAborter.signal.aborted || !state1.session.isStreaming) {
+    if (!current() || !state1.session.isStreaming) {
       return;
     }
     const originalToolCalls = selectCurrentToolCalls(state1);
@@ -313,15 +349,20 @@ export const streamNormalInput = createAsyncThunk<
 
     // 2. Pre-process args to catch invalid args before checking policies
     const state2 = getState();
-    if (streamAborter.signal.aborted || !state2.session.isStreaming) {
+    if (!current() || !state2.session.isStreaming) {
       return;
     }
     const generatedCalls2 = selectPendingToolCalls(state2);
-    await preprocessToolCalls(dispatch, extra.ideMessenger, generatedCalls2);
+    await preprocessToolCalls(
+      dispatch,
+      extra.ideMessenger,
+      generatedCalls2,
+      streamAborter.signal,
+    );
 
     // 3. Security check: evaluate updated policies based on args
     const state3 = getState();
-    if (streamAborter.signal.aborted || !state3.session.isStreaming) {
+    if (!current() || !state3.session.isStreaming) {
       return;
     }
     const generatedCalls3 = selectPendingToolCalls(state3);
@@ -332,7 +373,9 @@ export const streamNormalInput = createAsyncThunk<
       activeTools,
       generatedCalls3,
       toolPolicies,
+      streamAborter.signal,
     );
+    if (!current() || !getState().session.isStreaming) return;
 
     // Shadow mode: auto-approve all non-disabled tool calls
     const isShadowMode = state3.session.mode === "background";
@@ -363,7 +406,7 @@ export const streamNormalInput = createAsyncThunk<
 
       if (builtInReadonlyAutoApproved.length > 0) {
         const state4 = getState();
-        if (streamAborter.signal.aborted || !state4.session.isStreaming) {
+        if (!current() || !state4.session.isStreaming) {
           return;
         }
         await Promise.all(
@@ -381,12 +424,12 @@ export const streamNormalInput = createAsyncThunk<
         );
       }
 
-      dispatch(setInactive());
+      if (current()) dispatch(setInactive());
     } else {
       // auto stream cases increase thunk depth by 1 for debugging
       const state4 = getState();
       const generatedCalls4 = selectPendingToolCalls(state4);
-      if (streamAborter.signal.aborted || !state4.session.isStreaming) {
+      if (!current() || !state4.session.isStreaming) {
         return;
       }
       if (generatedCalls4.length > 0) {
@@ -405,6 +448,7 @@ export const streamNormalInput = createAsyncThunk<
         );
       } else {
         for (const { toolCallId } of originalToolCalls) {
+          if (!current()) return;
           unwrapResult(
             await dispatch(
               streamResponseAfterToolCall({

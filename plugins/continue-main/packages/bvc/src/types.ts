@@ -1,4 +1,9 @@
 import type { BVCDecisionAxisId } from "./decisions.js";
+import type {
+  BvcBallot,
+  BvcPairwiseObjective,
+  BvcPairwiseTrace,
+} from "./pairwise.js";
 
 export interface AxisDisagreementStats {
   axis: BVCDecisionAxisId;
@@ -16,7 +21,13 @@ export interface DisagreementResult {
   axisStats: AxisDisagreementStats[];
 }
 
-export type BvcPhase = "analysis" | "recovery" | "critique" | "plan";
+export type BvcPhase =
+  | "analysis"
+  | "recovery"
+  | "critique"
+  | "plan"
+  | "candidate"
+  | "comparison";
 export interface HistoryEntry {
   agent: string;
   content: string;
@@ -64,8 +75,20 @@ export interface BvcModelAdapter {
 export interface BvcOptions {
   /** Reject final plans unless the host forwards an explicit normal completion. */
   requireConfirmedSynthesis?: boolean;
-  /** council: explicit multi-role request; adaptive: opt-in heuristic routing. */
-  mode?: "council" | "adaptive" | "single" | "fixed";
+  /** Pairwise compares confirmed drafts. First-valid stops at the first one.
+   * Both return the admitted draft without a synthesis call. */
+  mode?:
+    | "council"
+    | "adaptive"
+    | "single"
+    | "fixed"
+    | "pairwise"
+    | "first-valid";
+  /** Opt in to correcting a uniform one-level Markdown shift on complete proposals only.
+   * False by default. The original, unchanged response remains in history. */
+  normalizeProposalHeadings?: boolean;
+  /** Comparison order. "known" uses a fixed logical cap chosen after proposal admission. */
+  pairwiseObjective?: BvcPairwiseObjective;
   maxCalls?: number;
   maxCritiqueRounds?: number;
   maxRecoveryAttempts?: number;
@@ -121,9 +144,9 @@ export interface BvcCallRecord {
 }
 
 export interface BvcResult {
-  policyVersion: "bvc-portable-v1";
+  policyVersion: "bvc-portable-v1" | "bvc-pairwise-v1" | "bvc-first-valid-v1";
   status: "planned" | "failed" | "cancelled";
-  route: "council" | "single";
+  route: "council" | "single" | "pairwise" | "first-valid";
   reason: string;
   plan?: string;
   verification: "not_run";
@@ -137,6 +160,13 @@ export interface BvcResult {
   calls: BvcCallRecord[];
   history: HistoryEntry[];
   disagreement?: DisagreementResult;
+  pairwise?: BvcPairwiseTrace;
+  /** Structural eligibility only. No vote or certificate is inferred. */
+  firstValid?: {
+    selectedRole?: string;
+    normalizedRoles?: string[];
+    excluded: BvcPairwiseTrace["excluded"];
+  };
 }
 
 export type BvcEvent =
@@ -152,4 +182,5 @@ export type BvcEvent =
   | { type: "call_end"; call: BvcCallRecord }
   | { type: "metrics"; round: number; disagreement: DisagreementResult }
   | { type: "critique_decision"; allowed: boolean; reason: string }
+  | { type: "ballot"; ballot: BvcBallot }
   | { type: "complete"; result: BvcResult };

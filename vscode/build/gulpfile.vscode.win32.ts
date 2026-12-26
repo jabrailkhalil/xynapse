@@ -78,6 +78,13 @@ function buildWin32Setup(arch: string, target: string): task.CallbackTask {
 			versionedResourcesFolder = commit!.substring(0, 10);
 			issPath = path.join(import.meta.dirname, 'win32', 'code-insider.iss');
 		}
+		if (quality !== 'insider') {
+			cp.execFileSync('pwsh.exe', [
+				'-NonInteractive', '-NoProfile', '-File', path.join(import.meta.dirname, 'win32', 'wizard.ps1'),
+				'-Destination', outputPath
+			], { windowsHide: true, stdio: 'inherit' });
+		}
+
 		const originalProductJsonPath = path.join(sourcePath, versionedResourcesFolder, 'resources/app/product.json');
 		const productJsonPath = path.join(outputPath, 'product.json');
 		const productJson = JSON.parse(fs.readFileSync(originalProductJsonPath, 'utf8'));

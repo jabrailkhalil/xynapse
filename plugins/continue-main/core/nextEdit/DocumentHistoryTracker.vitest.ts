@@ -74,11 +74,14 @@ describe("DocumentHistoryTracker", () => {
     });
 
     it("should add a document if it doesn't exist when pushing", () => {
+      const consoleErrorSpy = vi.spyOn(console, "error");
       tracker.push(testDocPath, testContent1, mockAst1);
 
       // Check if document was actually added
       const ast = tracker.getMostRecentAst(testDocPath);
       expect(ast).toBe(mockAst1);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      consoleErrorSpy.mockRestore();
     });
   });
 
@@ -101,9 +104,7 @@ describe("DocumentHistoryTracker", () => {
       const ast = tracker.getMostRecentAst("nonexistent-path");
 
       expect(ast).toBeNull();
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        "Document nonexistent-path not found in AST tracker",
-      );
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
 
       consoleErrorSpy.mockRestore();
     });
@@ -151,9 +152,7 @@ describe("DocumentHistoryTracker", () => {
       const content = tracker.getMostRecentDocumentHistory("nonexistent-path");
 
       expect(content).toBeNull();
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        "Document nonexistent-path not found in AST tracker",
-      );
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
 
       consoleErrorSpy.mockRestore();
     });
@@ -195,9 +194,7 @@ describe("DocumentHistoryTracker", () => {
 
       expect(ast).toBeNull();
       expect(content).toBeNull();
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        `Document ${testDocPath} not found in AST tracker`,
-      );
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
 
       consoleErrorSpy.mockRestore();
     });

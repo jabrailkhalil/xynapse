@@ -12,6 +12,11 @@ Copyright (c) Continue Dev, Inc., distributed under the Apache License 2.0. Its
 license and third-party notices are retained under plugins/continue-main/ and
 inside the packaged extension.
 
+The packaged Assistant includes licenses/Xynapse-MIT.txt for Xynapse,
+licenses/Continue-Apache-2.0.txt for Continue and Xynapse BVC,
+licenses/BVC-NOTICE.txt for BVC attribution, and licenses/Runtime-MIT.txt
+for the upstream Rust workspace. Paths are relative to the extension root.
+
 The bundled Xynapse command-line runtime includes modified portions of the
 Claw Code Rust workspace (ultraworkers/claw-code), distributed under the MIT
 License declared by that workspace. Its corresponding source is retained under

@@ -1,9 +1,11 @@
+pub(crate) mod decoder;
+
 use crate::error::ApiError;
 use crate::types::StreamEvent;
 
 #[derive(Debug, Default)]
 pub struct SseParser {
-    buffer: Vec<u8>,
+    decoder: decoder::SseDecoder,
     provider: Option<String>,
     model: Option<String>,
 }
@@ -26,111 +28,67 @@ impl SseParser {
     }
 
     pub fn push(&mut self, chunk: &[u8]) -> Result<Vec<StreamEvent>, ApiError> {
-        self.buffer.extend_from_slice(chunk);
-        let mut events = Vec::new();
-
-        while let Some(frame) = self.next_frame() {
-            if let Some(event) = self.parse_frame_with_context(&frame)? {
-                events.push(event);
-            }
-        }
-
-        Ok(events)
+        let frames = self.decoder.push(chunk)?;
+        self.parse(frames)
     }
 
     pub fn finish(&mut self) -> Result<Vec<StreamEvent>, ApiError> {
-        if self.buffer.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let trailing = std::mem::take(&mut self.buffer);
-        match self.parse_frame_with_context(&String::from_utf8_lossy(&trailing))? {
-            Some(event) => Ok(vec![event]),
-            None => Ok(Vec::new()),
-        }
+        let frames = self.decoder.finish()?;
+        self.parse(frames)
     }
 
-    fn parse_frame_with_context(&self, frame: &str) -> Result<Option<StreamEvent>, ApiError> {
+    pub(crate) const fn is_done(&self) -> bool {
+        self.decoder.is_done()
+    }
+
+    pub(crate) fn check_error(&mut self) -> Result<(), ApiError> {
+        self.decoder.check_error()
+    }
+
+    fn parse(&mut self, frames: Vec<String>) -> Result<Vec<StreamEvent>, ApiError> {
         let provider = self.provider.as_deref().unwrap_or("unknown");
         let model = self.model.as_deref().unwrap_or("unknown");
-        parse_frame_with_provider(frame, provider, model)
-    }
-
-    fn next_frame(&mut self) -> Option<String> {
-        let separator = self
-            .buffer
-            .windows(2)
-            .position(|window| window == b"\n\n")
-            .map(|position| (position, 2))
-            .or_else(|| {
-                self.buffer
-                    .windows(4)
-                    .position(|window| window == b"\r\n\r\n")
-                    .map(|position| (position, 4))
-            })?;
-
-        let (position, separator_len) = separator;
-        let frame = self
-            .buffer
-            .drain(..position + separator_len)
-            .collect::<Vec<_>>();
-        let frame_len = frame.len().saturating_sub(separator_len);
-        Some(String::from_utf8_lossy(&frame[..frame_len]).into_owned())
+        self.decoder.parse(frames, |payload| {
+            serde_json::from_str::<StreamEvent>(&payload)
+                .map_err(|error| ApiError::json_deserialize(provider, model, &payload, error))
+        })
     }
 }
 
 pub fn parse_frame(frame: &str) -> Result<Option<StreamEvent>, ApiError> {
-    parse_frame_with_provider(frame, "unknown", "unknown")
-}
-
-pub(crate) fn parse_frame_with_provider(
-    frame: &str,
-    provider: &str,
-    model: &str,
-) -> Result<Option<StreamEvent>, ApiError> {
-    let trimmed = frame.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
+    let mut parser = SseParser::new();
+    let mut events = parser.push(frame.as_bytes())?;
+    events.extend(parser.finish()?);
+    if events.len() > 1 {
+        return Err(ApiError::InvalidSseFrame("expected a single event"));
     }
-
-    let mut data_lines = Vec::new();
-    let mut event_name: Option<&str> = None;
-
-    for line in trimmed.lines() {
-        if line.starts_with(':') {
-            continue;
-        }
-        if let Some(name) = line.strip_prefix("event:") {
-            event_name = Some(name.trim());
-            continue;
-        }
-        if let Some(data) = line.strip_prefix("data:") {
-            data_lines.push(data.trim_start());
-        }
-    }
-
-    if matches!(event_name, Some("ping")) {
-        return Ok(None);
-    }
-
-    if data_lines.is_empty() {
-        return Ok(None);
-    }
-
-    let payload = data_lines.join("\n");
-    if payload == "[DONE]" {
-        return Ok(None);
-    }
-
-    serde_json::from_str::<StreamEvent>(&payload)
-        .map(Some)
-        .map_err(|error| ApiError::json_deserialize(provider, model, &payload, error))
+    Ok(events.pop())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{parse_frame, SseParser};
     use crate::types::{ContentBlockDelta, MessageDelta, OutputContentBlock, StreamEvent, Usage};
+
+    #[test]
+    fn valid_prefix_precedes_a_bad_json_or_utf8_tail_for_every_chunk_size() {
+        let valid = b"data: {\"type\":\"content_block_stop\",\"index\":8}\r\n\r\n";
+        for bad in [b"data: nope\n\n".as_slice(), b"data: \xff\n\n"] {
+            let bytes = [valid.as_slice(), bad, b"data: [DONE]\n\n"].concat();
+            for split in 0..=bytes.len() {
+                let mut parser = SseParser::new();
+                let mut events = Vec::new();
+                let parsed = (|| -> Result<(), crate::ApiError> {
+                    events.extend(parser.push(&bytes[..split])?);
+                    events.extend(parser.push(&bytes[split..])?);
+                    events.extend(parser.finish()?);
+                    Ok(())
+                })();
+                assert!(matches!(&events[..], [StreamEvent::ContentBlockStop(e)] if e.index == 8));
+                assert!(parsed.is_err(), "split {split}");
+            }
+        }
+    }
 
     #[test]
     fn parses_single_frame() {

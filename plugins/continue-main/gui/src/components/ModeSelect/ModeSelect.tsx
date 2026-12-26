@@ -16,6 +16,14 @@ import { ModeIcon } from "./ModeIcon";
 export function ModeSelect() {
   const dispatch = useAppDispatch();
   const mode = useAppSelector((store) => store.session.mode);
+  const label =
+    mode === "chat"
+      ? "Chat"
+      : mode === "agent"
+      ? "Edit"
+      : mode === "full"
+      ? "Full"
+      : "Plan";
 
   const { mainEditor } = useMainEditor();
   const metaKeyLabel = useMemo(() => {
@@ -63,10 +71,10 @@ export function ModeSelect() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [cycleMode]);
 
-  // Background is a legacy inherited mode; Xynapse uses Chat/Plan/Edit/Full.
+  // Keep the read-only policy when restoring a legacy Background session.
   useEffect(() => {
     if (mode === "background") {
-      dispatch(setMode("agent"));
+      dispatch(setMode("plan"));
     }
   }, [mode, dispatch]);
 
@@ -75,18 +83,11 @@ export function ModeSelect() {
       <div className="relative">
         <ListboxButton
           data-testid="mode-select-button"
+          aria-label={`Mode, ${label}`}
           className="xs:px-2 text-description bg-lightgray/20 gap-1 rounded-full border-none px-1.5 py-0.5 transition-colors duration-200 hover:brightness-110"
         >
           <ModeIcon mode={mode} />
-          <span className="hidden sm:block">
-            {mode === "chat"
-              ? "Chat"
-              : mode === "agent"
-                ? "Edit"
-                : mode === "full"
-                  ? "Full"
-                  : "Plan"}
-          </span>
+          <span className="hidden sm:block">{label}</span>
           <ChevronDownIcon
             className="h-2 w-2 flex-shrink-0"
             aria-hidden="true"
@@ -109,7 +110,9 @@ export function ModeSelect() {
                 />
               </ToolTip>
               <span
-                className={`text-description-muted text-[${getFontSize() - 3}px] mr-auto`}
+                className={`text-description-muted text-[${
+                  getFontSize() - 3
+                }px] mr-auto`}
               >
                 {getMetaKeyLabel()}L
               </span>
@@ -130,7 +133,9 @@ export function ModeSelect() {
               </ToolTip>
             </div>
             <CheckIcon
-              className={`ml-auto h-3 w-3 ${mode === "plan" ? "" : "opacity-0"}`}
+              className={`ml-auto h-3 w-3 ${
+                mode === "plan" ? "" : "opacity-0"
+              }`}
             />
           </ListboxOption>
 
@@ -148,7 +153,9 @@ export function ModeSelect() {
               </ToolTip>
             </div>
             <CheckIcon
-              className={`ml-auto h-3 w-3 ${mode === "agent" ? "" : "opacity-0"}`}
+              className={`ml-auto h-3 w-3 ${
+                mode === "agent" ? "" : "opacity-0"
+              }`}
             />
           </ListboxOption>
 
@@ -166,7 +173,9 @@ export function ModeSelect() {
               </ToolTip>
             </div>
             <CheckIcon
-              className={`ml-auto h-3 w-3 ${mode === "full" ? "" : "opacity-0"}`}
+              className={`ml-auto h-3 w-3 ${
+                mode === "full" ? "" : "opacity-0"
+              }`}
             />
           </ListboxOption>
 

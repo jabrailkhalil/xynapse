@@ -95,12 +95,12 @@ type OllamaBaseResponse = {
   model: string;
   created_at: string;
 } & (
-    | {
+  | {
       done: false;
     }
-    | {
+  | {
       done: true;
-      done_reason: string;
+      done_reason?: string;
       total_duration: number; // Time spent generating the response in nanoseconds
       load_duration: number; // Time spent loading the model in nanoseconds
       prompt_eval_count: number; // Number of tokens in the prompt
@@ -109,7 +109,7 @@ type OllamaBaseResponse = {
       eval_duration: number; // Time spent generating the response in nanoseconds
       context: number[]; // An encoding of the conversation used in this response; can be sent in the next request to keep conversational memory
     }
-  );
+);
 
 type OllamaErrorResponse = {
   error: string;
@@ -130,14 +130,14 @@ type N8nChatReponse = {
 type OllamaRawResponse =
   | OllamaErrorResponse
   | (OllamaBaseResponse & {
-    response: string; // the generated response
-  });
+      response: string; // the generated response
+    });
 
 type OllamaChatResponse =
   | OllamaErrorResponse
   | (OllamaBaseResponse & {
-    message: OllamaChatMessage;
-  })
+      message?: OllamaChatMessage;
+    })
   | N8nChatReponse;
 
 interface OllamaTool {
@@ -449,6 +449,7 @@ class Ollama extends BaseLLM implements ModelInstaller {
       signal,
     });
     let isThinking: boolean = false;
+    let usedTools = false;
 
     function convertChatMessage(res: OllamaChatResponse): ChatMessage[] {
       if ("error" in res) {
@@ -489,7 +490,15 @@ class Ollama extends BaseLLM implements ModelInstaller {
         return [];
       }
 
-      const { role, content, thinking, tool_calls: toolCalls } = res.message;
+      if (!res.message && res.done !== true) {
+        throw new Error("Missing message in Ollama chat response");
+      }
+      const {
+        role = "assistant",
+        content = "",
+        thinking,
+        tool_calls: toolCalls,
+      } = res.message ?? {};
 
       if (role === "tool") {
         throw new Error(
@@ -502,14 +511,13 @@ class Ollama extends BaseLLM implements ModelInstaller {
           ? { role: "thinking", content: thinking }
           : null;
 
-        if (thinkingMessage && !content) {
-          // When Streaming you can't have both thinking and content
+        if (thinkingMessage && !content && !toolCalls?.length && !res.done) {
           return [thinkingMessage];
         }
-        // Either not thinking, or not streaming
         const chatMessage: ChatMessage = { role: "assistant", content };
 
         if (toolCalls?.length) {
+          usedTools = true;
           // Xynapse handles the response as a tool call delta but
           // But ollama returns the full object in one response with no streaming
           chatMessage.toolCalls = toolCalls.map((tc) => ({
@@ -522,7 +530,29 @@ class Ollama extends BaseLLM implements ModelInstaller {
           }));
         }
 
-        // Return both thinking and chat messages if applicable
+        // A final record can contain only counters. Neither done alone nor
+        // the end of the HTTP body proves that the model stopped normally.
+        if (res.done === true) {
+          if (res.done_reason === "stop") {
+            chatMessage.metadata = {
+              finishReason: usedTools ? "tool_calls" : "stop",
+            };
+          } else if (res.done_reason === "length") {
+            chatMessage.metadata = { finishReason: "length" };
+          }
+          if (
+            Number.isSafeInteger(res.prompt_eval_count) &&
+            res.prompt_eval_count >= 0 &&
+            Number.isSafeInteger(res.eval_count) &&
+            res.eval_count >= 0
+          ) {
+            chatMessage.usage = {
+              promptTokens: res.prompt_eval_count,
+              completionTokens: res.eval_count,
+            };
+          }
+        }
+
         return thinkingMessage ? [thinkingMessage, chatMessage] : [chatMessage];
       }
 
@@ -530,14 +560,23 @@ class Ollama extends BaseLLM implements ModelInstaller {
       return [{ role, content }];
     }
 
+    function parseChatLine(line: string): ChatMessage[] {
+      if (!line.trim()) return [];
+      let data: OllamaChatResponse;
+      try {
+        data = JSON.parse(line);
+      } catch {
+        throw new Error("Error parsing Ollama chat response");
+      }
+      return convertChatMessage(data);
+    }
+
     if (chatOptions.stream === false) {
       if (response.status === 499) {
         return; // Aborted by user
       }
       const json = (await response.json()) as OllamaChatResponse;
-      for (const msg of convertChatMessage(json)) {
-        yield msg;
-      }
+      yield* convertChatMessage(json);
     } else {
       let buffer = "";
       for await (const value of streamResponse(response)) {
@@ -547,20 +586,9 @@ class Ollama extends BaseLLM implements ModelInstaller {
         const chunks = buffer.split("\n");
         buffer = chunks.pop() ?? "";
 
-        for (let i = 0; i < chunks.length; i++) {
-          const chunk = chunks[i];
-          if (chunk.trim() !== "") {
-            try {
-              const j = JSON.parse(chunk) as OllamaChatResponse;
-              for (const msg of convertChatMessage(j)) {
-                yield msg;
-              }
-            } catch (e) {
-              throw new Error(`Error parsing Ollama response: ${e} ${chunk}`);
-            }
-          }
-        }
+        for (const chunk of chunks) yield* parseChatLine(chunk);
       }
+      yield* parseChatLine(buffer);
     }
   }
 

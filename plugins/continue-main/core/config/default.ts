@@ -1,4 +1,5 @@
 import { ConfigYaml } from "@xynapse/config-yaml";
+import type { SlashCommandDescription } from "..";
 
 export const XYNAPSE_YANDEX_API_KEY = process.env.XYNAPSE_YANDEX_API_KEY || "";
 export const XYNAPSE_YANDEX_FOLDER_ID =
@@ -7,10 +8,16 @@ const hasBundledYandexCredentials =
   XYNAPSE_YANDEX_API_KEY.trim() !== "" &&
   XYNAPSE_YANDEX_FOLDER_ID.trim() !== "";
 
-export const defaultConfig: ConfigYaml = {
+export const defaultConfig: ConfigYaml & {
+  slashCommands: SlashCommandDescription[];
+} = {
   name: "Xynapse Config",
   version: "1.0.0",
   schema: "v1",
+  slashCommands: [
+    { name: "bvc", description: "Plan a task within a model call limit" },
+    { name: "council", description: "Compare proposals with a council" },
+  ],
   models: hasBundledYandexCredentials
     ? [
         // ===== Native Yandex/Alice models =====

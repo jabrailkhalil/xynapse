@@ -1,8 +1,8 @@
 {
 	"extension": "xynapse.xynapse-assistant",
-	"extensionVersion": "1.0.1",
-	"bvcVersion": "0.1.1",
+	"extensionVersion": "1.1.5",
+	"bvcVersion": "0.2.0",
 	"target": "win32-x64",
-	"vsix": "artifacts/release-candidate-20260906/xynapse-assistant-1.0.1-win32-x64.vsix",
-	"sha256": "dbd3dd96a8c27b7f09e6459a51bee21b5ab0bfeb69c4011e102693041a3021dd"
+	"vsix": "out/stable/xynapse-assistant-1.1.5-win32-x64.vsix",
+	"sha256": "6f640490257bc35454e307b0b24f032fea5788b01d47901908fc7018dad39dfa"
 }

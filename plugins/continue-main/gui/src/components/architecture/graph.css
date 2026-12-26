@@ -1,0 +1,278 @@
+.arch-modal .arch-block {
+  border-top: 1px solid var(--ap-line);
+  padding-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.arch-modal .arch-block > button {
+  justify-self: start;
+}
+.arch-modal .xy-total,
+.arch-modal .xy-version {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ap-line);
+  background: var(--ap-surface);
+  border-radius: 7px;
+  padding: 3px 7px;
+  letter-spacing: 0;
+  font: 550 11px/1.4 var(--ap-font);
+  color: var(--ap-mute);
+}
+.arch-modal .xy-goals {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.arch-modal .arch-lanes {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 27px;
+  padding: 13px 11px;
+  isolation: isolate;
+  border-radius: var(--ap-radius);
+  border: 1px solid var(--ap-line);
+  background-image: radial-gradient(
+    circle,
+    var(--ap-line) 0.9px,
+    transparent 1.1px
+  );
+  background-position: 4px 4px;
+  background-size: 13px 13px;
+}
+.arch-modal .arch-lane {
+  display: grid;
+  position: relative;
+  gap: 23px 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.xy-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.xy-links path {
+  stroke: color-mix(in srgb, var(--ap-blue) 65%, transparent);
+  fill: none;
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.xy-links path[data-lit="true"] {
+  stroke: var(--ap-focus);
+  stroke-width: 2px;
+}
+.arch-modal button.arch-node {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  gap: 5px;
+  min-width: 0;
+  background: var(--ap-surface);
+  text-align: left;
+  justify-content: flex-start;
+  align-items: stretch;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--ap-blue) 32%, transparent);
+  padding: 12px;
+  box-shadow: 0 3px 9px #0000000c;
+  scroll-margin-block: 14px;
+}
+.arch-modal .arch-lane:not(:first-of-type) .arch-node:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--ap-bg);
+  background: var(--ap-blue);
+}
+.arch-modal .arch-node[data-related="true"] {
+  border-color: var(--ap-focus-line);
+}
+.arch-modal .arch-lane[data-split="true"] .arch-num {
+  background: var(--ap-soft);
+  color: var(--ap-purple);
+}
+.arch-modal .arch-node .xy-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.35;
+}
+.arch-modal .arch-node .xy-node-head small {
+  font-weight: 550;
+  min-width: 0;
+}
+.arch-modal .arch-node svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ap-mute);
+  margin-left: auto;
+}
+.arch-modal .arch-num,
+.arch-modal .xy-letter {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--ap-tint);
+  color: var(--ap-focus);
+  font-size: 11px;
+  font-weight: 650;
+  width: 23px;
+  height: 23px;
+}
+.arch-modal .arch-node .xy-node-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.43;
+}
+.arch-modal .xy-node-test {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  border-top: 1px solid var(--ap-line);
+  padding-top: 7px;
+  margin-top: auto;
+  line-height: 1.45;
+  font-size: 12px;
+  color: var(--ap-mute);
+  font-weight: 400;
+}
+.arch-modal .xy-node-test svg {
+  flex: none;
+  color: var(--ap-focus);
+  margin: 2px 0 0;
+}
+.arch-modal .arch-node small,
+.arch-modal .arch-radio small {
+  font-size: 11.8px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.arch-modal
+  :is(.arch-option, article, .arch-edit, .arch-verdict, .xy-score-card) {
+  border: 1px solid var(--ap-line);
+  border-radius: var(--ap-radius);
+  padding: 13px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  background: var(--ap-surface);
+}
+.arch-modal
+  :is(
+    .arch-option[data-chosen="true"],
+    .arch-node[aria-pressed="true"],
+    .arch-edit,
+    .xy-view[aria-pressed="true"]
+  ) {
+  border-color: var(--ap-focus-line);
+  background: var(--ap-tint);
+}
+.arch-modal .arch-verdict {
+  background: var(--ap-surface);
+  border-color: var(--ap-focus-line);
+  scroll-margin: 10px;
+}
+.arch-modal .xy-result {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  color: var(--ap-text);
+}
+.arch-modal .arch-radio,
+.arch-modal .arch-deps label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.arch-modal .arch-option .arch-radio {
+  align-items: flex-start;
+}
+.arch-modal .arch-option .arch-radio > input {
+  margin-top: 4px;
+}
+.arch-modal .arch-option .arch-radio b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.arch-modal .arch-option small {
+  display: block;
+  margin-top: 6px;
+}
+.arch-modal .arch-option details:not([open]) {
+  padding-left: 24px;
+}
+.arch-modal .arch-option .xy-letter {
+  background: var(--ap-hover);
+  color: var(--ap-text);
+}
+.arch-modal .arch-option[data-chosen="true"] .xy-letter {
+  background: var(--ap-focus);
+  color: var(--ap-on);
+}
+.arch-modal .arch-budget {
+  flex: 1;
+}
+.arch-modal .arch-budget select {
+  min-width: 116px;
+}
+.arch-modal .xy-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(124px, 100%), 1fr));
+  gap: 7px;
+}
+.arch-modal .xy-roles button {
+  justify-content: flex-start;
+  padding: 10px;
+}
+.arch-modal .xy-roles button svg {
+  color: var(--ap-purple);
+}
+.arch-modal :is(.arch-block, .arch-edit) .arch-actions {
+  align-items: flex-end;
+}
+.arch-modal button.xy-view {
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+@media (min-width: 625px) {
+  .arch-modal .xy-goals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 430px) {
+  .arch-modal .arch-lane {
+    grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+    column-gap: 8px;
+  }
+  .arch-modal button.arch-node {
+    padding: 10px;
+  }
+  .arch-modal .arch-node .xy-node-title {
+    font-size: 12px;
+  }
+  .arch-modal .arch-node .xy-node-head > svg {
+    display: none;
+  }
+  .arch-modal .arch-option {
+    padding: 10px;
+  }
+  .arch-modal .arch-lanes {
+    padding-inline: 9px;
+  }
+}

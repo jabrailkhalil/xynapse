@@ -22,6 +22,49 @@ const config = (selected = yandex, models: unknown[] = [yandex, openai]) => ({
 });
 
 describe("resolved native model planning", () => {
+  it.each([
+    ["openai", "gpt-4.1-mini", "openai/gpt-4.1-mini"],
+    ["openai", "openai/gpt-4.1-mini", "openai/gpt-4.1-mini"],
+    ["openai", "o3", "openai/o3"],
+    [
+      "openai",
+      "anthropic/claude-sonnet-4-6",
+      "openai/anthropic/claude-sonnet-4-6",
+    ],
+    ["anthropic", "claude-sonnet-4-6", "anthropic/claude-sonnet-4-6"],
+    ["anthropic", "anthropic/claude-sonnet-4-6", "anthropic/claude-sonnet-4-6"],
+    ["anthropic", "sonnet", "anthropic/sonnet"],
+    ["xai", "grok-3", "grok/grok-3"],
+    ["xai", "xai/grok-3", "xai/grok-3"],
+    ["qwen", "qwen-plus", "qwen/qwen-plus"],
+    ["kimi", "kimi-k2.5", "kimi/kimi-k2.5"],
+    ["yandex", "yandex/gpt://a/qwen/latest", "yandex/gpt://a/qwen/latest"],
+  ])(
+    "pins %s profile model %s to its selected protocol",
+    (provider, model, route) => {
+      const plan = planResolvedRuntimeModel(
+        { models: [{ provider, model }] },
+        {},
+        undefined,
+        {},
+      );
+      expect(plan?.model).toBe(route);
+    },
+  );
+  it("normalizes matching overrides and rejects another provider", () => {
+    const selected = {
+      models: [{ provider: "anthropic", model: "claude-sonnet-4-6" }],
+    };
+    expect(
+      planResolvedRuntimeModel(selected, {}, "claude-opus-4-6", {})?.model,
+    ).toBe("anthropic/claude-opus-4-6");
+    expect(() =>
+      planResolvedRuntimeModel(selected, {}, "gpt-4.1-mini", {}),
+    ).toThrow("different provider");
+    expect(() =>
+      planResolvedRuntimeModel(selected, {}, "anthropic/", {}),
+    ).toThrow("invalid");
+  });
   it("uses the selected resolved model and replaces inherited credentials", () => {
     const result = planResolvedRuntimeModel(
       config(),

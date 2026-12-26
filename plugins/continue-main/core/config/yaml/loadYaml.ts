@@ -38,7 +38,9 @@ import { loadJsonMcpConfigs } from "../../context/mcp/json/loadJsonMcpConfigs";
 import { getControlPlaneEnvSync } from "../../control-plane/env";
 import { PolicySingleton } from "../../control-plane/PolicySingleton";
 import { getBaseToolDefinitions } from "../../tools";
+import { localPathOrUriToPath } from "../../util/pathToUri";
 import { getCleanUriPath } from "../../util/uri";
+import { localSlashCommands } from "./localSlashCommands";
 import { loadConfigContextProviders } from "../loadContextProviders";
 import { getAllDotXynapseDefinitionFiles } from "../loadLocalAssistants";
 import { unrollLocalYamlBlocks } from "./loadLocalYamlBlocks";
@@ -178,6 +180,7 @@ async function loadConfigYaml(options: {
 
 export async function configYamlToXynapseConfig(options: {
   config: AssistantUnrolled;
+  localProfilePath?: string;
   ide: IDE;
   ideInfo: IdeInfo;
   uniqueId: string;
@@ -289,22 +292,17 @@ export async function configYamlToXynapseConfig(options: {
     }
   });
 
-  // Load legacy built-in slash commands from raw YAML slashCommands section
-  // (zod schema strips this field, so we read the raw YAML file directly)
+  // The unrolled schema omits legacy commands. Read only the active local
+  // profile and keep user-defined prompts first in resolution order.
   try {
-    const { getConfigYamlPath } = await import("../../util/paths");
-    const yamlPath = getConfigYamlPath();
-    if (fs.existsSync(yamlPath)) {
+    const yamlPath = options.localProfilePath;
+    if (yamlPath && fs.existsSync(yamlPath)) {
       const rawYaml = YAML.parse(fs.readFileSync(yamlPath, "utf-8"));
-      if (Array.isArray(rawYaml?.slashCommands)) {
-        for (const desc of rawYaml.slashCommands) {
-          if (desc?.name) {
-            const builtIn = getLegacyBuiltInSlashCommandFromDescription(desc);
-            if (builtIn) {
-              xynapseConfig.slashCommands?.push(builtIn);
-            }
-          }
-        }
+      for (const desc of localSlashCommands(rawYaml)) {
+        if (xynapseConfig.slashCommands.some((cmd) => cmd.name === desc.name))
+          continue;
+        const builtIn = getLegacyBuiltInSlashCommandFromDescription(desc);
+        if (builtIn) xynapseConfig.slashCommands.push(builtIn);
       }
     }
   } catch (e) {
@@ -478,6 +476,10 @@ export async function loadXynapseConfigFromYaml(options: {
   const { config: xynapseConfig, errors: localErrors } =
     await configYamlToXynapseConfig({
       config: configYamlResult.config,
+      localProfilePath:
+        !overrideConfigYaml && packageIdentifier.uriType === "file"
+          ? localPathOrUriToPath(packageIdentifier.fileUri)
+          : undefined,
       ide,
       ideInfo,
       uniqueId,

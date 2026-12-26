@@ -32,6 +32,37 @@ import {
   RerankCreateParams,
 } from "./base.js";
 
+/** Keep SDK request/auth/retry handling, and decode the raw SSE response in
+ * the shared parser. A malformed provider event must not log its body. */
+async function* readOpenAIStream<T>(
+  request: { asResponse(): Promise<globalThis.Response> },
+  signal: AbortSignal,
+): AsyncGenerator<T> {
+  let response: globalThis.Response;
+  try {
+    response = await request.asResponse();
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof OpenAI.APIError && Number.isInteger(error.status)) {
+      const { status } = error;
+      throw Object.assign(
+        new Error(`OpenAI streaming request failed (HTTP ${status})`),
+        { status },
+      );
+    }
+    throw error;
+  }
+  signal.throwIfAborted();
+  for await (const event of streamSse(response)) {
+    signal.throwIfAborted();
+    if (event?.type === "error")
+      throw new Error("OpenAI stream reported a failure");
+    yield event;
+    signal.throwIfAborted();
+  }
+  signal.throwIfAborted();
+}
+
 export class OpenAIApi implements BaseLlmApi {
   openai: OpenAI;
   apiBase: string = "https://api.openai.com/v1/";
@@ -42,6 +73,7 @@ export class OpenAIApi implements BaseLlmApi {
       // Necessary because `new OpenAI()` will throw an error if there is no API Key
       apiKey: config.apiKey ?? "",
       baseURL: this.apiBase,
+      logLevel: "off",
       fetch: customFetch(config.requestOptions),
     });
   }
@@ -131,32 +163,19 @@ export class OpenAIApi implements BaseLlmApi {
     body: ChatCompletionCreateParamsStreaming,
     signal: AbortSignal,
   ): AsyncGenerator<ChatCompletionChunk, any, unknown> {
+    signal.throwIfAborted();
     if (this.shouldUseResponsesEndpoint(body.model)) {
-      for await (const chunk of this.responsesStream(body, signal)) {
-        yield chunk;
-      }
+      yield* this.responsesStream(body, signal);
       return;
     }
-    const response = await this.openai.chat.completions.create(
+    const request = this.openai.chat.completions.create(
       this.modifyChatBody(body),
       {
         signal,
       },
     );
-    let lastChunkWithUsage: ChatCompletionChunk | undefined;
-    for await (const result of response) {
-      // Check if this chunk contains usage information
-      if (result.usage) {
-        // Store it to emit after all content chunks
-        lastChunkWithUsage = result;
-      } else {
-        yield result;
-      }
-    }
-    // Emit the usage chunk at the end if we have one
-    if (lastChunkWithUsage) {
-      yield lastChunkWithUsage;
-    }
+    // Usage can accompany every delta, including one with a stop reason.
+    yield* readOpenAIStream<ChatCompletionChunk>(request, signal);
   }
   async completionNonStream(
     body: CompletionCreateParamsNonStreaming,
@@ -172,13 +191,12 @@ export class OpenAIApi implements BaseLlmApi {
     body: CompletionCreateParamsStreaming,
     signal: AbortSignal,
   ): AsyncGenerator<Completion, any, unknown> {
-    const response = await this.openai.completions.create(
+    signal.throwIfAborted();
+    const request = this.openai.completions.create(
       this.modifyCompletionBody(body),
       { signal },
     );
-    for await (const result of response) {
-      yield result;
-    }
+    yield* readOpenAIStream<Completion>(request, signal);
   }
   async *fimStream(
     body: FimCreateParamsStreaming,
@@ -205,10 +223,12 @@ export class OpenAIApi implements BaseLlmApi {
       signal,
     });
     for await (const chunk of streamSse(resp as any)) {
+      signal.throwIfAborted();
       if (chunk.choices && chunk.choices.length > 0) {
         yield chunk;
       }
     }
+    signal.throwIfAborted();
   }
 
   async embed(
@@ -262,11 +282,15 @@ export class OpenAIApi implements BaseLlmApi {
       model: body.model,
     });
 
-    const stream = this.openai.responses.stream(params as any, {
+    signal.throwIfAborted();
+    const request = this.openai.responses.create(params, {
       signal,
     });
 
-    for await (const event of stream as AsyncIterable<ResponseStreamEvent>) {
+    for await (const event of readOpenAIStream<ResponseStreamEvent>(
+      request,
+      signal,
+    )) {
       const chunk = fromResponsesChunk(state, event);
       if (chunk) {
         yield chunk;

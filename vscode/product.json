@@ -24,9 +24,9 @@
 		"owner": "jabrailkhalil",
 		"repo": "xynapse",
 		"assetNames": {
-			"win32-x64-archive": "Xynapse-portable-win32-x64-1.108.0.zip",
-			"win32-x64-user": "XynapseSetup-x64-1.108.0.exe",
-			"win32-x64-system": "XynapseSetup-x64-1.108.0.exe"
+			"win32-x64-archive": "Xynapse-portable-win32-x64-1.108.1.zip",
+			"win32-x64-user": "XynapseSetup-x64-1.108.1.exe",
+			"win32-x64-system": "XynapseSetup-x64-1.108.1.exe"
 		}
 	},
 	"win32DirName": "Xynapse",

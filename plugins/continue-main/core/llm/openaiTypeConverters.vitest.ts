@@ -10,10 +10,229 @@ import type {
 } from "openai/resources/responses/responses.mjs";
 
 import {
+  chatCompletionMessages,
+  createChatCompletionConverter,
   fromChatCompletionChunk,
   fromChatResponse,
   fromResponsesChunk,
+  toChatBody,
+  toResponsesInput,
 } from "./openaiTypeConverters.js";
+
+describe("request-scoped tool-call reconstruction", () => {
+  const frame = (...calls: unknown[]) =>
+    ({
+      choices: [{ delta: { tool_calls: calls } }],
+    }) as unknown as ChatCompletionChunk;
+  const start = (index: number) => ({
+    index,
+    id: "call-" + index,
+    type: "function",
+    function: { name: "tool-" + index, arguments: "{" },
+  });
+  const arg = (index?: number) => ({ index, function: { arguments: "}" } });
+
+  it("keeps the identity of out-of-order parallel argument fragments", () => {
+    const convert = createChatCompletionConverter();
+    const delta = frame(arg(1), arg(0));
+    const original = JSON.stringify(delta);
+    Array.from(convert(frame(start(0), start(1))));
+    expect(Array.from(convert(delta))).toMatchObject([
+      { role: "assistant", toolCalls: [{ id: "call-1" }, { id: "call-0" }] },
+    ]);
+    expect(JSON.stringify(delta)).toEqual(original);
+  });
+  it("allows an unindexed continuation only for an unambiguous single tool", () => {
+    const convert = createChatCompletionConverter();
+    Array.from(convert(frame(start(0))));
+    expect(Array.from(convert(frame(arg())))).toMatchObject([
+      { toolCalls: [{ id: "call-0" }] },
+    ]);
+    Array.from(convert(frame(start(1))));
+    expect(() => Array.from(convert(frame(arg())))).toThrow(
+      "matching identifier",
+    );
+  });
+  it("never carries previous identifiers to a new request", () => {
+    Array.from(createChatCompletionConverter()(frame(start(0))));
+    expect(() =>
+      Array.from(createChatCompletionConverter()(frame(arg(0)))),
+    ).toThrow("matching identifier");
+  });
+  it("rejects ambiguous completions and inconsistent identifiers", () => {
+    const convert = createChatCompletionConverter();
+    Array.from(convert(frame(start(0))));
+    const two = frame(start(0));
+    two.choices.push(two.choices[0]);
+    expect(() => Array.from(convert(two))).toThrow("Ambiguous");
+    for (const bad of [
+      start(-1),
+      start(0.5),
+      { ...start(0), id: "changed" },
+      { ...start(1), id: "call-0" },
+    ])
+      expect(() => Array.from(convert(frame(bad)))).toThrow();
+  });
+});
+
+describe("mixed content and tool calls", () => {
+  const calls = ["read", "list"].map((name, index) => ({
+    id: "call-" + index,
+    type: "function",
+    function: { name, arguments: "{}" },
+  }));
+  const message = {
+    role: "assistant",
+    content: "Checking files.",
+    tool_calls: calls,
+    reasoning_content: "analysis",
+    reasoning_details: [{ signature: "signed" }],
+  };
+  const usage = { prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 };
+
+  it.each(["tool_calls", "length", "content_filter"])(
+    "keeps both channels, calls, accounting and explicit %s in each chat format",
+    (finish_reason) => {
+      const whole = fromChatResponse({
+        choices: [{ message, finish_reason }],
+        usage,
+      } as unknown as ChatCompletion);
+      const chunk = {
+        choices: [{ delta: message, finish_reason }],
+        usage,
+      } as unknown as ChatCompletionChunk;
+      const streamed = [...chatCompletionMessages(chunk)];
+      expect(streamed).toEqual(whole);
+      expect(streamed).toMatchObject([
+        { role: "thinking", content: "analysis", signature: "signed" },
+        {
+          role: "assistant",
+          content: "Checking files.",
+          toolCalls: calls,
+          metadata: { finishReason: finish_reason },
+          usage: { promptTokens: 7, completionTokens: 5 },
+        },
+      ]);
+      expect(streamed.filter((m) => "usage" in m)).toHaveLength(1);
+      expect(fromChatCompletionChunk(chunk)).toEqual(streamed[1]);
+    },
+  );
+
+  it("does not infer a terminal status from a streamed argument fragment", () => {
+    const chunk = {
+      choices: [
+        {
+          delta: {
+            tool_calls: [{ index: 0, function: { arguments: '{"path":' } }],
+          },
+          finish_reason: null,
+        },
+      ],
+    } as unknown as ChatCompletionChunk;
+    const result = fromChatCompletionChunk(chunk);
+    expect(result).toMatchObject({
+      role: "assistant",
+      content: "",
+      toolCalls: [{ function: { arguments: '{"path":' } }],
+    });
+    expect(result?.metadata).toBeUndefined();
+  });
+
+  it("keeps all mixed output when preparing another request in either format", () => {
+    const messages = fromChatResponse({
+      choices: [{ message, finish_reason: "tool_calls" }],
+    } as unknown as ChatCompletion);
+    expect(
+      toChatBody(
+        messages,
+        { model: "test" },
+        {
+          includeReasoningField: true,
+          includeReasoningDetailsField: true,
+        },
+      ).messages,
+    ).toEqual([
+      {
+        role: "assistant",
+        content: message.content,
+        tool_calls: calls,
+        reasoning: "analysis",
+        reasoning_details: message.reasoning_details,
+      },
+    ]);
+    expect(toResponsesInput(messages)).toEqual([
+      { type: "message", role: "assistant", content: "Checking files." },
+      ...calls.map((call) => ({
+        type: "function_call",
+        call_id: call.id,
+        ...call.function,
+      })),
+    ]);
+  });
+
+  it("keeps a Responses item ID distinct from the call ID", () => {
+    const output = [
+      {
+        type: "function_call",
+        id: "fc-1",
+        call_id: "call-1",
+        name: "read",
+        arguments: "{}",
+      },
+    ];
+    const whole = fromResponsesChunk({
+      status: "completed",
+      output,
+      usage: {
+        input_tokens: 5,
+        output_tokens: 8,
+      },
+    } as unknown as OpenAIResponse);
+    expect(whole).toMatchObject([
+      {
+        toolCalls: [{ id: "call-1" }],
+        metadata: { responsesOutputItemId: "fc-1" },
+      },
+      { metadata: { responseStatus: "completed", finishReason: "tool_calls" } },
+    ]);
+    if (!Array.isArray(whole)) throw new Error("Missing tool response");
+    expect(toResponsesInput([whole[0]])).toEqual(output);
+    for (const [status, reason] of [
+      ["completed", "tool_calls"],
+      ["incomplete", "length"],
+    ]) {
+      expect(
+        fromResponsesChunk({
+          type: "response." + status,
+          response: {
+            status,
+            output,
+            incomplete_details: { reason: "max_output_tokens" },
+          },
+        } as unknown as ResponseStreamEvent),
+      ).toMatchObject({
+        metadata: { responseStatus: status, finishReason: reason },
+      });
+    }
+  });
+
+  it("preserves refusal text in nonstream Responses", () => {
+    expect(
+      fromResponsesChunk({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ type: "refusal", refusal: "declined" }],
+          },
+        ],
+      } as unknown as OpenAIResponse),
+    ).toMatchObject([
+      { role: "assistant", content: "declined" },
+      { metadata: { finishReason: "refusal" } },
+    ]);
+  });
+});
 
 describe("fromChatCompletionChunk completion metadata", () => {
   it("keeps finish reason and usage on a content chunk", () => {

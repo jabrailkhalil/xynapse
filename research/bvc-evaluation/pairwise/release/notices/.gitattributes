@@ -1,0 +1,2 @@
+# Preserve the exact upstream license bytes on Windows.
+LICENSE.electron.txt -text

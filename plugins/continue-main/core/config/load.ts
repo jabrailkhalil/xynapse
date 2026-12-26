@@ -27,7 +27,6 @@ import {
   ILLMLogger,
   InternalMcpOptions,
   LLMOptions,
-  ModelDescription,
   RerankerDescription,
   SerializedXynapseConfig,
   SlashCommandWithSource,
@@ -63,13 +62,13 @@ import CustomContextProviderClass from "../context/providers/CustomContextProvid
 import { PolicySingleton } from "../control-plane/PolicySingleton";
 import { getBaseToolDefinitions, serializeTool } from "../tools";
 import { resolveRelativePathInDir } from "../util/ideUtils";
+import { browserConfig } from "./browserConfig.js";
 import { getWorkspaceRcConfigs } from "./json/loadRcConfigs";
 import { loadConfigContextProviders } from "./loadContextProviders";
 import { modifyAnyConfigWithSharedConfig } from "./sharedConfig";
 import {
   getModelByRole,
   isSupportedLanceDbCpuTargetForLinux,
-  serializePromptTemplates,
 } from "./util";
 import { validateConfig } from "./validation.js";
 
@@ -626,96 +625,15 @@ async function intermediateToFinalConfig({
   return { config: xynapseConfig, errors };
 }
 
-function llmToSerializedModelDescription(llm: ILLM): ModelDescription {
-  return {
-    provider: llm.providerName,
-    underlyingProviderName: llm.underlyingProviderName,
-    model: llm.model,
-    title: llm.title ?? llm.model,
-    apiKey: llm.apiKey,
-    apiBase: llm.apiBase,
-    contextLength: llm.contextLength,
-    template: llm.template,
-    completionOptions: llm.completionOptions,
-    baseAgentSystemMessage: llm.baseAgentSystemMessage,
-    baseChatSystemMessage: llm.baseChatSystemMessage,
-    requestOptions: llm.requestOptions,
-    promptTemplates: serializePromptTemplates(llm.promptTemplates),
-    capabilities: llm.capabilities,
-    roles: llm.roles,
-    configurationStatus: llm.getConfigurationStatus(),
-    apiKeyLocation: llm.apiKeyLocation,
-    envSecretLocations: llm.envSecretLocations,
-    sourceFile: llm.sourceFile,
-    isFromAutoDetect: llm.isFromAutoDetect,
-  };
-}
-
 async function finalToBrowserConfig(
   final: XynapseConfig,
   ide: IDE,
 ): Promise<BrowserSerializedXynapseConfig> {
-  console.log(
-    "[Xynapse] finalToBrowserConfig - modelsByRole counts:",
-    JSON.stringify(
-      Object.fromEntries(
-        Object.entries(final.modelsByRole).map(([k, v]) => [k, v.length]),
-      ),
-    ),
+  return browserConfig(
+    final,
+    await useHub(ide.getIdeSettings()),
+    final.tools.map(serializeTool),
   );
-  console.log(
-    "[Xynapse] finalToBrowserConfig - selectedModelByRole:",
-    JSON.stringify(
-      Object.fromEntries(
-        Object.entries(final.selectedModelByRole).map(([k, v]) => [
-          k,
-          v?.title ?? null,
-        ]),
-      ),
-    ),
-  );
-  return {
-    allowAnonymousTelemetry: final.allowAnonymousTelemetry,
-    completionOptions: final.completionOptions,
-    slashCommands: final.slashCommands?.map(({ run, ...rest }) => ({
-      ...rest,
-      isLegacy: !!run,
-    })),
-    contextProviders: final.contextProviders?.map((c) => c.description),
-    disableIndexing: final.disableIndexing,
-    disableSessionTitles: final.disableSessionTitles,
-    userToken: final.userToken,
-    ui: final.ui,
-    experimental: final.experimental,
-    rules: final.rules,
-    docs: final.docs,
-    tools: (() => {
-      const serialized = final.tools.map(serializeTool);
-      console.log(
-        "[Xynapse] finalToBrowserConfig - tools count:",
-        serialized.length,
-        "| names:",
-        serialized.map((t) => t.function.name).join(", "),
-      );
-      return serialized;
-    })(),
-    mcpServerStatuses: final.mcpServerStatuses,
-    tabAutocompleteOptions: final.tabAutocompleteOptions,
-    usePlatform: await useHub(ide.getIdeSettings()),
-    modelsByRole: Object.fromEntries(
-      Object.entries(final.modelsByRole).map(([k, v]) => [
-        k,
-        v.map(llmToSerializedModelDescription),
-      ]),
-    ) as Record<ModelRole, ModelDescription[]>, // TODO better types here
-    selectedModelByRole: Object.fromEntries(
-      Object.entries(final.selectedModelByRole).map(([k, v]) => [
-        k,
-        v ? llmToSerializedModelDescription(v) : null,
-      ]),
-    ) as Record<ModelRole, ModelDescription | null>, // TODO better types here
-    // data not included here because client doesn't need
-  };
 }
 
 function escapeSpacesInPath(p: string): string {

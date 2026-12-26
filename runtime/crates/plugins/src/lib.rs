@@ -1073,7 +1073,19 @@ impl PluginManager {
 
     #[must_use]
     pub fn bundled_root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bundled")
+        // Never discover bundled plugins in a user's working directory or
+        // in a build-machine path embedded in a distributed executable.
+        #[cfg(any(test, debug_assertions))]
+        {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bundled")
+        }
+        #[cfg(not(any(test, debug_assertions)))]
+        {
+            std::env::current_exe()
+                .ok()
+                .and_then(|path| path.parent().map(|dir| dir.join("bundled")))
+                .unwrap_or_default()
+        }
     }
 
     #[must_use]
@@ -2241,6 +2253,9 @@ fn materialize_source(
 }
 
 fn discover_plugin_dirs(root: &Path) -> Result<Vec<PathBuf>, PluginError> {
+    if root.as_os_str().is_empty() {
+        return Ok(Vec::new());
+    }
     match fs::read_dir(root) {
         Ok(entries) => {
             let mut paths = Vec::new();

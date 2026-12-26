@@ -115,7 +115,7 @@ export class RemoteTunnelWorkbenchContribution extends Disposable implements IWo
 
 		const serverConfiguration = productService.tunnelApplicationConfig;
 		if (!serverConfiguration || !productService.tunnelApplicationName) {
-			this.logger.error('Missing \'tunnelApplicationConfig\' or \'tunnelApplicationName\' in product.json. Remote tunneling is not available.');
+			this.logger.debug('Remote tunneling is not enabled for this distribution.');
 			this.serverConfiguration = { authenticationProviders: {}, editorWebUrl: '', extension: { extensionId: '', friendlyName: '' } };
 			return;
 		}

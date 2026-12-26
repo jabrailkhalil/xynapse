@@ -2,6 +2,173 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { ILLM } from "../../index.js";
 import Anthropic from "./Anthropic.js";
 
+describe("Anthropic response blocks", () => {
+  const model = "claude-sonnet-4-5";
+  const create = () => new Anthropic({ apiKey: "test-api-key", model });
+  const eventResponse = (events: object[]) =>
+    new Response(
+      events.map((e) => "data: " + JSON.stringify(e) + "\n\n").join(""),
+    );
+  const answer = {
+    content: [
+      { type: "thinking", thinking: "analysis", signature: "signed" },
+      { type: "redacted_thinking", data: "hidden" },
+      { type: "text", text: "First" },
+      { type: "text", text: " second" },
+      { type: "tool_use", id: "call", name: "read", input: { file: "a" } },
+    ],
+    stop_reason: "tool_use",
+    usage: { input_tokens: 3, output_tokens: 4 },
+  };
+
+  test("preserves all nonstream blocks with usage attached once", async () => {
+    const messages = [];
+    for await (const message of create().handleResponse(
+      new Response(JSON.stringify(answer)),
+      false,
+    ))
+      messages.push(message);
+    expect(messages).toMatchObject([
+      { role: "thinking", content: "analysis", signature: "signed" },
+      { role: "thinking", content: "", redactedThinking: "hidden" },
+      { role: "assistant", content: "First" },
+      { role: "assistant", content: " second" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          { id: "call", function: { name: "read", arguments: '{"file":"a"}' } },
+        ],
+        metadata: { finishReason: "tool_use" },
+        usage: { promptTokens: 3, completionTokens: 4 },
+      },
+    ]);
+    expect(messages.filter((m) => "usage" in m)).toHaveLength(1);
+  });
+
+  test("plain nonstream output includes every visible block only", async () => {
+    const provider = create();
+    provider.fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(answer)));
+    const result = await provider["_complete"](
+      "Question",
+      new AbortController().signal,
+      {
+        model,
+        stream: false,
+      },
+    );
+    expect(result).toBe("First second");
+  });
+
+  test("message_stop cannot invent a reason or missing output count", async () => {
+    const response = eventResponse([
+      {
+        type: "message_start",
+        message: { usage: { input_tokens: 5, output_tokens: 1 } },
+      },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "partial" },
+      },
+      { type: "message_stop" },
+    ]);
+    const chunks = [];
+    for await (const item of create().handleResponse(response, true))
+      chunks.push(item);
+    expect(chunks).toEqual([{ role: "assistant", content: "partial" }]);
+  });
+
+  test("keeps latest cumulative usage, preserves zero counts and ignores null cache updates", async () => {
+    const response = eventResponse([
+      {
+        type: "message_start",
+        message: { usage: { input_tokens: 7, cache_read_input_tokens: 5 } },
+      },
+      { type: "message_delta", delta: {}, usage: { output_tokens: 2 } },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: {
+          input_tokens: 0,
+          output_tokens: 3,
+          cache_read_input_tokens: null,
+        },
+      },
+      { type: "message_stop" },
+    ]);
+    const message = (await create().handleResponse(response, true).next())
+      .value;
+    expect(message).toMatchObject({
+      metadata: { finishReason: "end_turn" },
+      usage: {
+        promptTokens: 0,
+        completionTokens: 3,
+        promptTokensDetails: { cachedTokens: 5 },
+      },
+    });
+  });
+
+  test("emits empty tool input only on block closure and never duplicates deltas", async () => {
+    const response = eventResponse([
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "tool_use", id: "a", name: "first", input: {} },
+      },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "tool_use", id: "b", name: "second", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: '{"key":' },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: "1}" },
+      },
+      { type: "content_block_stop", index: 1 },
+      { type: "message_stop" },
+    ]);
+    const chunks = [];
+    for await (const item of create().handleResponse(response, true))
+      chunks.push(item);
+    expect(chunks).toMatchObject([
+      {
+        toolCalls: [{ id: "a", function: { name: "first", arguments: "{}" } }],
+      },
+      {
+        toolCalls: [
+          { id: "b", function: { name: "second", arguments: '{"key":' } },
+        ],
+      },
+      {
+        toolCalls: [{ id: "b", function: { name: "second", arguments: "1}" } }],
+      },
+    ]);
+  });
+
+  test("an error following text cannot be converted to terminal success", async () => {
+    const response = eventResponse([
+      {
+        type: "content_block_delta",
+        delta: { type: "text_delta", text: "partial" },
+      },
+      { type: "error", error: { message: "provider error" } },
+    ]);
+    const stream = create().handleResponse(response, true);
+    expect((await stream.next()).value).toMatchObject({ content: "partial" });
+    await expect(stream.next()).rejects.toThrow("provider reported a failure");
+  });
+});
+
 interface LlmTestCase {
   llm: ILLM;
   methodToTest: keyof ILLM;

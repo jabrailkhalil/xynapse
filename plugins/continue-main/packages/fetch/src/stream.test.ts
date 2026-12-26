@@ -1,6 +1,13 @@
 import { Readable } from "stream";
 import { describe, expect, it, test } from "vitest";
 import { parseDataLine, streamSse } from "./stream.js";
+import { parseSse } from "./sse.js";
+
+async function collect(stream: AsyncIterable<unknown>) {
+  const items = [];
+  for await (const item of stream) items.push(item);
+  return items;
+}
 
 function createMockResponse(sseLines: string[]): Response {
   // Create a Readable stream that emits the SSE lines
@@ -22,6 +29,82 @@ function createMockResponse(sseLines: string[]): Response {
 }
 
 describe("streamSse", () => {
+  it("keeps all events around pings and stops at DONE in the same packet", async () => {
+    const response = new Response(
+      ': ping\n\ndata: {"a":1}\n\n: ping\n\ndata: {"b":2}\n\ndata: [DONE]\n\ndata: {invalid}\n\n',
+    );
+    expect(await collect(streamSse(response))).toEqual([{ a: 1 }, { b: 2 }]);
+  });
+
+  it("joins data fields across arbitrary UTF-8 and CRLF boundaries", async () => {
+    const bytes = Buffer.from(
+      '\uFEFFid: 1\r\nevent: update\r\ndata: {\r\n: ping\r\ndata: "text": "Привет 🌍"\r\ndata: }\r\n\r\ndata: {"b":2}\r\rdata:[DONE]\r',
+    );
+    const response = {
+      status: 200,
+      body: Readable.from(Array.from(bytes, (b) => Buffer.from([b]))),
+    } as unknown as Response;
+    expect(await collect(streamSse(response))).toEqual([
+      { text: "Привет 🌍" },
+      { b: 2 },
+    ]);
+  });
+
+  it("preserves line-delimited JSON and a final line without a separator", async () => {
+    const response = new Response(
+      'data: {"n":1}\ndata:{"n":2}\ndata:\n\ndata: {"n":3}',
+    );
+    expect(await collect(streamSse(response))).toEqual([
+      { n: 1 },
+      { n: 2 },
+      { n: 3 },
+    ]);
+  });
+
+  it("closes the iterator at DONE before reading a later packet", async () => {
+    let closed = false;
+    async function* source() {
+      try {
+        yield "data:[DONE]\n";
+        throw new Error("read after DONE");
+      } finally {
+        closed = true;
+      }
+    }
+    expect(await collect(parseSse(source()))).toEqual([]);
+    expect(closed).toBe(true);
+  });
+
+  it("applies an optional size limit per event, independent of packet size", async () => {
+    const one = 'data: {"a":1}\n\n';
+    const source = (text: string) =>
+      parseSse(Readable.from([text]), {
+        maxEventLength: 15,
+      });
+    expect(await collect(source(one.repeat(3)))).toHaveLength(3);
+    await expect(collect(source('data: {"a":1234567}'))).rejects.toThrow(
+      "size limit",
+    );
+    await expect(
+      collect(source('data: {\ndata: "a":1,\ndata: "b":2,\ndata: "c":3}\n\n')),
+    ).rejects.toThrow("size limit");
+  });
+
+  it.each([
+    'data: {"error": \ndata: {"message":"test-private-content"}}\n\n',
+    'data: {"text":\ndata: test-private-content',
+    "data: {test-private-content}\ndata: [DONE]\n",
+  ])(
+    "rejects malformed or failed events without echoing their payload",
+    async (text) => {
+      const failure = collect(streamSse(new Response(text)));
+      await expect(failure).rejects.toThrow(
+        /Malformed JSON|provider reported a failure/,
+      );
+      await expect(failure).rejects.not.toThrow("test-private-content");
+    },
+  );
+
   it("reads a native Web Response stream without dropping chunks", async () => {
     const response = new Response(
       'data: {"text":"first"}\n\ndata: {"text":"second"}\n\ndata: [DONE]\n\n',

@@ -1,5 +1,4 @@
 import { EXTENSION_NAME } from "core/control-plane/env";
-import { findUriInDirs } from "core/util/uri";
 import _ from "lodash";
 import * as URI from "uri-js";
 import * as vscode from "vscode";
@@ -14,6 +13,7 @@ import {
   showSuggestion as showSuggestionInEditor,
 } from "../suggestions";
 
+import { activeGit, lookupRepository } from "./gitLookup";
 import { getUniqueId, openEditorAndRevealRange } from "./vscode";
 
 import type { Range, Thread } from "core";
@@ -228,18 +228,15 @@ export class VsCodeIdeUtils {
     }
   }
 
-  showVirtualFile(name: string, contents: string) {
-    vscode.workspace
-      .openTextDocument(
-        vscode.Uri.parse(
-          `${
-            VsCodeExtension.xynapseVirtualDocumentScheme
-          }:${encodeURIComponent(name)}?${encodeURIComponent(contents)}`,
-        ),
-      )
-      .then((doc) => {
-        vscode.window.showTextDocument(doc, { preview: false });
-      });
+  async showVirtualFile(name: string, contents: string): Promise<void> {
+    const doc = await vscode.workspace.openTextDocument(
+      vscode.Uri.parse(
+        `${
+          VsCodeExtension.xynapseVirtualDocumentScheme
+        }:${encodeURIComponent(name)}?${encodeURIComponent(contents)}`,
+      ),
+    );
+    await vscode.window.showTextDocument(doc, { preview: false });
   }
 
   async getUserSecret(key: string) {
@@ -493,94 +490,15 @@ export class VsCodeIdeUtils {
     }
   }
 
-  private async _getRepo(
-    forDirectory: vscode.Uri,
-  ): Promise<Repository | undefined> {
-    // Use the native git extension to get the branch name
-    const extension =
-      vscode.extensions.getExtension<GitExtension>("vscode.git");
-    if (
-      typeof extension === "undefined" ||
-      !extension.isActive ||
-      typeof vscode.workspace.workspaceFolders === "undefined"
-    ) {
-      return undefined;
-    }
-
-    try {
-      const git = extension.exports.getAPI(1);
-      return git.getRepository(forDirectory) ?? undefined;
-    } catch (e) {
-      this._repoWasNone = true;
-      console.warn("Git not found: ", e);
-      return undefined;
-    }
+  private gitApi() {
+    if (!vscode.workspace.workspaceFolders?.length) return;
+    return activeGit(
+      vscode.extensions.getExtension<GitExtension>("vscode.git"),
+    );
   }
 
-  private _getRepositories(): Repository[] | undefined {
-    const extension =
-      vscode.extensions.getExtension<GitExtension>("vscode.git");
-    if (
-      typeof extension === "undefined" ||
-      !extension.isActive ||
-      typeof vscode.workspace.workspaceFolders === "undefined"
-    ) {
-      return undefined;
-    }
-
-    try {
-      const git = extension.exports.getAPI(1);
-      return git.repositories;
-    } catch (e) {
-      this._repoWasNone = true;
-      console.warn("Git not found: ", e);
-      return undefined;
-    }
-  }
-
-  private _repoWasNone: boolean = false;
-  private repoCache: Map<string, Repository> = new Map();
-  private static secondsToWaitForGitToLoad =
-    process.env.NODE_ENV === "test" ? 1 : 20;
   async getRepo(forDirectory: vscode.Uri): Promise<Repository | undefined> {
-    const workspaceDirs = this.getWorkspaceDirectories().map((dir) =>
-      dir.toString(),
-    );
-    const { foundInDir } = findUriInDirs(
-      forDirectory.toString(),
-      workspaceDirs,
-    );
-    if (foundInDir) {
-      // Check if the repository is already cached
-      const cachedRepo = this.repoCache.get(foundInDir);
-      if (cachedRepo) {
-        return cachedRepo;
-      }
-    }
-
-    let repo = await this._getRepo(forDirectory);
-
-    let i = 0;
-    while (!repo?.state?.HEAD?.name) {
-      if (this._repoWasNone) {
-        return undefined;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      i++;
-      if (i >= VsCodeIdeUtils.secondsToWaitForGitToLoad) {
-        this._repoWasNone = true;
-        return undefined;
-      }
-      repo = await this._getRepo(forDirectory);
-    }
-
-    if (foundInDir) {
-      // Cache the repository for the parent directory
-      this.repoCache.set(foundInDir, repo);
-    }
-
-    return repo;
+    return lookupRepository(this.gitApi(), forDirectory);
   }
 
   async getGitRoot(forDirectory: vscode.Uri): Promise<vscode.Uri | undefined> {
@@ -589,6 +507,12 @@ export class VsCodeIdeUtils {
   }
 
   async getBranch(forDirectory: vscode.Uri) {
+    if (
+      !vscode.workspace
+        .getConfiguration("git", forDirectory)
+        .get("enabled", true)
+    )
+      return "NONE";
     const repo = await this.getRepo(forDirectory);
     if (repo?.state?.HEAD?.name === undefined) {
       try {
@@ -619,7 +543,7 @@ export class VsCodeIdeUtils {
   async getDiff(includeUnstaged: boolean): Promise<string[]> {
     const diffs: string[] = [];
 
-    const repos = this._getRepositories();
+    const repos = this.gitApi()?.repositories;
 
     try {
       if (repos) {

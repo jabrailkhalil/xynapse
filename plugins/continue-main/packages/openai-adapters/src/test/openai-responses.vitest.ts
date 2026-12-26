@@ -206,6 +206,52 @@ describe("fromResponsesChunk", () => {
     return chunks;
   }
 
+  it.each([
+    ["max_output_tokens", "length"],
+    ["content_filter", "content_filter"],
+    ["other", null],
+  ])(
+    "waits for response termination and preserves incomplete %s with usage",
+    (reason, expected) => {
+      const state = createResponsesStreamState({ model: "test" });
+      const item = { type: "message", id: "m", role: "assistant", content: [] };
+      expect(
+        fromResponsesChunk(state, {
+          type: "response.output_item.done",
+          item,
+        } as any),
+      ).toBeUndefined();
+      const result = fromResponsesChunk(state, {
+        type: "response.incomplete",
+        response: {
+          incomplete_details: { reason },
+          usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+        },
+      } as any);
+      expect(result?.choices[0].finish_reason).toBe(expected);
+      expect(result?.usage?.total_tokens).toBe(12);
+    },
+  );
+
+  it("never confirms failed or refused Responses as normal text", () => {
+    const state = createResponsesStreamState({ model: "test" });
+    fromResponsesChunk(state, {
+      type: "response.refusal.delta",
+      item_id: "r",
+      delta: "No",
+    } as any);
+    const end = fromResponsesChunk(state, {
+      type: "response.completed",
+      response: { id: "r", created_at: 1 },
+    } as any);
+    expect(end?.choices[0].finish_reason).toBe("content_filter");
+    for (const type of ["response.failed", "error"]) {
+      expect(() => fromResponsesChunk(state, { type } as any)).toThrow(
+        /failed response/,
+      );
+    }
+  });
+
   it("emits incremental assistant content and finish_reason from Responses text deltas", () => {
     const messageAdded: ResponseOutputItemAddedEvent = {
       type: "response.output_item.added",
