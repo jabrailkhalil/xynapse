@@ -10,11 +10,12 @@ import { hostname, release } from 'os';
 import { VSBuffer } from '../../base/common/buffer.js';
 import { toErrorMessage } from '../../base/common/errorMessage.js';
 import { Event } from '../../base/common/event.js';
+import { isEqualOrParent } from '../../base/common/extpath.js';
 import { parse } from '../../base/common/jsonc.js';
 import { getPathLabel } from '../../base/common/labels.js';
 import { Disposable, DisposableStore } from '../../base/common/lifecycle.js';
-import { Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
-import { join, posix } from '../../base/common/path.js';
+import { FileAccess, Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
+import { join, normalize, posix } from '../../base/common/path.js';
 import { IProcessEnvironment, isLinux, isLinuxSnap, isMacintosh, isWindows, OS } from '../../base/common/platform.js';
 import { assertType } from '../../base/common/types.js';
 import { URI } from '../../base/common/uri.js';
@@ -229,10 +230,21 @@ export class CodeApplication extends Disposable {
 			return details.resourceType === 'xhr' || isSafeFrame(details.frame);
 		};
 
-		const isAllowedVsCodeFileRequest = (details: Electron.OnBeforeRequestListenerDetails) => {
-			const frame = details.frame;
-			if (!frame || !this.windowsMainService) {
+		const isAllowedVsCodeFileRequest = (uri: URI, details: Electron.OnBeforeRequestListenerDetails) => {
+			if (!this.windowsMainService) {
 				return false;
+			}
+
+			const frame = details.frame;
+			if (!frame) {
+				// Electron reports worker module imports without a frame. Only allow
+				// editor-origin scripts from the installed workbench resources.
+				return details.initiatorOrigin === `${Schemas.vscodeFileResource}://${VSCODE_AUTHORITY}`
+					&& details.method === 'GET'
+					&& details.resourceType === 'script'
+					&& uri.authority === VSCODE_AUTHORITY
+					&& uri.path.endsWith('.js')
+					&& isEqualOrParent(normalize(FileAccess.uriToFileUri(uri).fsPath), FileAccess.asFileUri('vs').fsPath, !isLinux);
 			}
 
 			// Check to see if the request comes from one of the main windows (or shared process) and not from embedded content
@@ -278,7 +290,7 @@ export class CodeApplication extends Disposable {
 			}
 
 			if (uri.scheme === Schemas.vscodeFileResource) {
-				if (!isAllowedVsCodeFileRequest(details)) {
+				if (!isAllowedVsCodeFileRequest(uri, details)) {
 					this.logService.error('Blocked vscode-file request', details.url);
 					return callback({ cancel: true });
 				}

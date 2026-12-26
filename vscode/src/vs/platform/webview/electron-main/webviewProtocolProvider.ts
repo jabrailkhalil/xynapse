@@ -39,7 +39,8 @@ export class WebviewProtocolProvider implements IDisposable {
 				const url = FileAccess.asFileUri(relativeResourcePath);
 
 				const content = await this._fileService.readFile(url);
-				return new Response(content.value.buffer.buffer as ArrayBuffer, {
+				// A Node buffer may share a larger allocation. Only serve this file's bytes.
+				return new Response(Uint8Array.from(content.value.buffer), {
 					headers: {
 						'Content-Type': entry.mime,
 						...COI.getHeadersFromQuery(request.url),

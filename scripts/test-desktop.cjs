@@ -275,6 +275,16 @@ async function main() {
   const all = hostLogs.map((p) => fs.readFileSync(join(logs, p), 'utf8')).join('\n');
   assert.match(all, /_doActivateExtension xynapse\.xynapse-assistant,/);
   assert.doesNotMatch(all, /\[(?:error|critical)\]|uncaught exception/i);
+  const uiLogs = fs
+    .readdirSync(logs, { recursive: true })
+    .filter((p) => /(?:^|[\\/])(?:main|renderer)\.log$/.test(p));
+  assert.ok(uiLogs.some((p) => p.endsWith('renderer.log')));
+  assert.ok(uiLogs.some((p) => p.endsWith('main.log')));
+  for (const log of uiLogs) {
+    const data = fs.readFileSync(join(logs, log), 'utf8');
+    assert.doesNotMatch(data, /\[(?:error|critical)\]|unresponsive|Blocked vscode-file request/i);
+  }
+  ok('Renderer and main logs are free of errors and blocked workers');
   const config = fs.readFileSync(join(run, 'home', '.xynapse', 'config.yaml'), 'utf8');
   assert.match(config, /^models: \[\]\s*$/m);
   if (scenario === 'previous-empty-profile') {
