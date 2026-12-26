@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { join, dirname, resolve } = require('node:path');
-const [pw, run, endpoint, profile, exe, version, assistant, scenario, distribution] =
+const [pw, run, endpoint, profile, exe, version, assistant, scenario, distribution, workspaceMode, graphics] =
   process.argv.slice(2);
 const { chromium } = require(pw);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -13,6 +13,8 @@ const report = {
   assistant,
   scenario,
   distribution,
+  workspaceMode,
+  graphics,
   screenshots: [],
   passed: [],
   themes: [],
@@ -253,16 +255,40 @@ async function main() {
     .first()
     .waitFor({ state: 'hidden', timeout: 8500 })
     .catch(() => {});
+  const welcome = page.locator('.gettingStartedContainer:visible').first();
+  // The compact layout intentionally hides the decorative heading. The
+  // launch action must stay usable both there and on a large display.
+  const openAssistant = welcome.getByText('Open Xynapse Assistant', { exact: true });
+  await openAssistant.waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await welcome.getByText('Plan with BVC. Edit and review.', { exact: true }).waitFor();
+  assert.doesNotMatch(await welcome.innerText(), /collects usage data/i);
+  const panel = await (await chat.frameElement()).boundingBox();
+  assert.ok(panel && panel.width >= 278, 'Assistant panel is too narrow on a fresh profile');
+  report.panelWidth = panel.width;
+  await delay(350);
+  await page.screenshot({ path: join(run, 'workspace.png'), scale: 'css' });
+  report.screenshots.push('workspace.png');
+  await openAssistant.click();
+  const action = workspaceMode === 'empty' ? /Открыть папку/ : /Спланировать задачу/;
+  await chat.getByRole('button', { name: action }).first().waitFor();
+  ok('Start page exposes the Assistant without a blocking theme picker');
   await snap('welcome');
   ok('Assistant opens without a provider or API key');
   verifyBuiltin();
-  await testEditor();
-  await pickTheme('Light Modern', 'vscode-light');
-  await pickTheme('Dark High Contrast', 'vscode-high-contrast');
-  await pickTheme('Xynapse', 'vscode-dark');
-  await demo();
-  await planner();
-  await page.locator('.part.editor .monaco-editor .view-lines').first().click();
+  if (workspaceMode === 'empty') {
+    ok('Empty window offers to open a project folder');
+    await demo();
+    await welcome.locator('.product-name').click();
+  } else {
+    await testEditor();
+    await pickTheme('Light Modern', 'vscode-light');
+    await pickTheme('Dark High Contrast', 'vscode-high-contrast');
+    await pickTheme('Xynapse', 'vscode-dark');
+    await demo();
+    await planner();
+    await page.locator('.part.editor .monaco-editor .view-lines').first().click();
+  }
   await page.keyboard.press('Control+Shift+w').catch((e) => {
     if (!page.isClosed()) throw e;
   });

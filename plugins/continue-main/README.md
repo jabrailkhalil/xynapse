@@ -14,7 +14,7 @@ This directory contains the Xynapse fork of [Continue](https://github.com/contin
 | [packages/bvc](./packages/bvc) | Planning SDK and model adapter contract |
 | [runtime](../../runtime) | Native coding runner based on Claw Code |
 
-The [desktop build](../../docs/BUILD.md) on `master` pins Assistant 1.0.1. For the 1.1.4 preview, see the [tagged source](https://github.com/jabrailkhalil/xynapse/tree/assistant-v1.1.4-bvc.0.2.0-rc.2/plugins/continue-main) and [release notes](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2).
+The [Windows desktop build](../../docs/BUILD.md) pins Assistant 1.1.5 with BVC 0.2.0. See the [packaging guide](../../research/bvc-evaluation/pairwise/release) and [release notes](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.1).
 
 ## License
 

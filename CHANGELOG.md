@@ -2,6 +2,15 @@
 
 [Downloads](./README.md#download) · [All releases](https://github.com/jabrailkhalil/xynapse/releases)
 
+## Xynapse IDE 1.108.1
+
+26 December 2026 · [Release](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.1) · [Verification](./RELEASE-VERIFICATION.md)
+
+- Both Windows packages include Assistant 1.1.5 and [BVC 0.2.0](./docs/BVC.md).
+- Start planning without a model, edit a dependency map and move the reviewed plan into an unsent chat draft.
+- Use the planner in narrow panels, light and dark themes, or high contrast. Reopen a draft without losing the selected approach.
+- The desktop app moves to Electron 45.8.2. Start directly from the welcome page and open Assistant with one click. The Windows installer has a new Xynapse welcome screen.
+
 ## Assistant 1.1.4 · Preview
 
 20 December 2026 · [Release](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2) · [BVC 0.2.0-rc.2](./docs/BVC.md)

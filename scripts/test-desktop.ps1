@@ -10,6 +10,8 @@ param(
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$AssistantVersion,
     [switch]$LegacyProfile,
+    [switch]$UseSystemGraphics,
+    [switch]$NoFolder,
     [string]$Scratch = (Join-Path $PSScriptRoot '../tmp/desktop-qa')
 )
 
@@ -83,14 +85,15 @@ $childEnvironment.NO_PROXY='127.0.0.1,localhost'
 
 $arguments = @(
     '--locale=en-US','--new-window','--disable-telemetry','--skip-release-notes','--disable-updates',
-    '--disable-gpu','--disable-workspace-trust','--disable-background-networking',
+    '--disable-workspace-trust','--disable-background-networking',
     '--disable-renderer-backgrounding','--disable-background-timer-throttling',
     '--disable-backgrounding-occluded-windows',
     '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0',
     '--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=localhost,127.0.0.1',
-    ('--user-data-dir="' + $profile + '"'),('--extensions-dir="' + $run + '\extensions"'),
-    ('"' + $run + '\work"')
+    ('--user-data-dir="' + $profile + '"'),('--extensions-dir="' + $run + '\extensions"')
 )
+if (-not $NoFolder) { $arguments += ('"' + $run + '\work"') }
+if (-not $UseSystemGraphics) { $arguments = @('--disable-gpu') + $arguments }
 $process = Start-Process -FilePath $Code -ArgumentList $arguments -Environment $childEnvironment -WindowStyle Hidden -WorkingDirectory $run -PassThru
 try {
     $devTools = Join-Path $profile 'DevToolsActivePort'
@@ -105,7 +108,9 @@ try {
     $endpoint = "ws://127.0.0.1:$portNumber" + $target[1]
     $scenario = if ($LegacyProfile) { 'previous-empty-profile' } else { 'new-profile' }
     $distribution = if ($portable) { 'portable' } else { 'desktop' }
-    & node (Join-Path $PSScriptRoot 'test-desktop.cjs') $Playwright $run $endpoint $profile $Code $Version $AssistantVersion $scenario $distribution
+    $workspaceMode = if ($NoFolder) { 'empty' } else { 'folder' }
+    $graphics = if ($UseSystemGraphics) { 'system' } else { 'software' }
+    & node (Join-Path $PSScriptRoot 'test-desktop.cjs') $Playwright $run $endpoint $profile $Code $Version $AssistantVersion $scenario $distribution $workspaceMode $graphics
     if ($LASTEXITCODE -ne 0) { throw 'Desktop smoke failed.' }
 }
 finally {

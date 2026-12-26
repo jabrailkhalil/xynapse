@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use Xynapse IDE or the Council/BVC implementation in research, please cite this software and the associated thesis."
 title: "Xynapse IDE"
 type: software
-version: 1.108.0
-date-released: 2026-08-16
+version: 1.108.1
+date-released: 2026-12-26
 authors:
   - family-names: Khalilov
     given-names: Dzhabrail

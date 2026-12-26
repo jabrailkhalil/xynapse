@@ -2,19 +2,9 @@
 
 [Install a release](../README.md#download) · [Assistant source](../plugins/continue-main) · [Verification](../RELEASE-VERIFICATION.md)
 
-## Choose the source
+## Requirements
 
-| Target | Source | Assistant |
-| --- | --- | --- |
-| Current desktop build | [master](https://github.com/jabrailkhalil/xynapse/tree/master) | 1.0.1, pinned by the packager |
-| Original IDE 1.108.0 | [Release tag](https://github.com/jabrailkhalil/xynapse/tree/v1.108.0) | 1.0.0 |
-| Planning preview | [Assistant 1.1.4 tag](https://github.com/jabrailkhalil/xynapse/tree/assistant-v1.1.4-bvc.0.2.0-rc.2) | 1.1.4, with [separate packaging instructions](https://github.com/jabrailkhalil/xynapse/tree/assistant-v1.1.4-bvc.0.2.0-rc.2/research/bvc-evaluation/pairwise/release) |
-
-The commands below build the desktop source on `master`. The planner preview ships separately.
-
-## Prerequisites
-
-Use Windows x64, Git with Git LFS, Node.js 22.21.1, Python 3 and Visual Studio 2022 Build Tools with the C++ workload. The [native runner](../runtime) requires Rust only if you rebuild it. The original release used Rust 1.95.0.
+Build on Windows x64 with PowerShell 7.4+, Git LFS, Node.js 22.21.1, Python 3 and Visual Studio 2022 Build Tools with the C++ workload, Spectre-mitigated libraries and the Windows SDK. The desktop build targets Electron 45.8.2.
 
 ## Prepare the extension
 
@@ -23,10 +13,11 @@ The [packaging manifest](../vscode/build/xynapse-assistant.json) specifies the v
 ```powershell
 git clone https://github.com/jabrailkhalil/xynapse.git
 Set-Location xynapse
+git switch --detach v1.108.1
 git lfs pull
 
 $pin = Get-Content -Raw -LiteralPath 'vscode/build/xynapse-assistant.json' | ConvertFrom-Json
-$tag = "assistant-v$($pin.extensionVersion)-bvc.$($pin.bvcVersion)"
+$tag = "v1.108.1"
 $name = Split-Path -Leaf $pin.vsix
 $folder = Split-Path -Parent $pin.vsix
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
@@ -44,8 +35,21 @@ If you already have the exact VSIX, point `XYNAPSE_ASSISTANT_VSIX` to it before 
 ```powershell
 Set-Location vscode
 npm ci --legacy-peer-deps
-npm run gulp compile-build-without-mangling
 npm run gulp vscode-win32-x64
+npm run gulp vscode-win32-x64-inno-updater
+npm run gulp vscode-win32-x64-user-setup
 ```
 
-The packager copies the verified VSIX payload to `resources/app/extensions/xynapse-assistant`. Missing or modified input stops the build. See the [extension checks](./ASSISTANT-1.0.1.md) for the scope of the published 1.0.1 tests.
+The packager copies the verified VSIX payload to `resources/app/extensions/xynapse-assistant`. Missing or modified input stops the build.
+
+The output directory is `VSCode-win32-x64` at the repository root. The user installer is `vscode/.build/win32-x64/user-setup/VSCodeSetup.exe`. For a portable ZIP, add an empty `data/` directory to the archive alongside `Xynapse.exe`. Keep that directory out of the installer.
+
+## Verify the build
+
+From the repository root, point the [desktop smoke test](../scripts/test-desktop.ps1) at a fresh installation or portable extraction. Pass an installed Playwright module directory with `-Playwright`. Add `-LegacyProfile` for the older empty YAML configuration, `-NoFolder` to check the empty window or `-UseSystemGraphics` to use the normal graphics configuration.
+
+```powershell
+./scripts/test-desktop.ps1 -Code $exe -Playwright $playwright -Version 1.108.1 -AssistantVersion 1.1.5
+```
+
+See the [Assistant build and host tests](../research/bvc-evaluation/pairwise/release) for the VSIX, SDK and local provider checks.

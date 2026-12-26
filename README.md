@@ -4,42 +4,40 @@
 
 <p align="center">
   <strong>An AI coding workspace for Windows.</strong><br>
-  Plan changes, edit code and review the diff.
+  Plan a change, edit the code and review the diff.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/xynapse-assistant-1.1.4-bvc.0.2.0-rc.2-win32-x64.vsix"><strong>Get the VSIX</strong></a> &nbsp;·&nbsp;
-  <a href="#download">Get the IDE</a> &nbsp;·&nbsp;
-  <a href="./docs/BVC.md">BVC</a> &nbsp;·&nbsp;
-  <a href="https://code.clickn.dev/en/">Website</a>
+  <a href="https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/XynapseSetup-x64-1.108.1.exe"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/Xynapse-portable-win32-x64-1.108.1.zip">Portable ZIP</a> &nbsp;·&nbsp;
+  <a href="./docs/BVC.md">BVC planning</a> &nbsp;·&nbsp;
+  <a href="./docs/README.md">Guide</a>
 </p>
 
 ## Download
 
+**Xynapse IDE 1.108.1** includes Assistant 1.1.5 and BVC 0.2.0. Open a project folder to start planning without an account or API key.
+
 | Windows x64 | Package |
 | :--- | :--- |
-| **Assistant 1.1.4** for VS Code · Preview | [VSIX](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/xynapse-assistant-1.1.4-bvc.0.2.0-rc.2-win32-x64.vsix) |
-| **Xynapse Portable** with Assistant 1.1.4 · Preview | [ZIP](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/Xynapse-portable-win32-x64-1.108.0-assistant-1.1.4-bvc.0.2.0-rc.2.zip) |
-| **Xynapse IDE 1.108.0** with Assistant 1.0.0 | [Installer](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/XynapseSetup-x64-1.108.0.exe) · [ZIP](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.0/Xynapse-portable-win32-x64-1.108.0.zip) |
+| Install or update Xynapse | [User installer](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/XynapseSetup-x64-1.108.1.exe) |
+| Run from a writable folder | [Portable ZIP](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/Xynapse-portable-win32-x64-1.108.1.zip) |
+| Add Assistant to VS Code | [Standalone VSIX](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/xynapse-assistant-1.1.5-win32-x64.vsix) |
 
-For daily use, install the VSIX in an updated editor. Both IDE packages use [Electron 39, now out of support](https://releases.electronjs.org/release/v39.8.10). Windows builds are unsigned. [Release notes and checksums](https://github.com/jabrailkhalil/xynapse/releases)
+Windows builds are unsigned. [Release notes](https://github.com/jabrailkhalil/xynapse/releases/tag/v1.108.1) · [SHA-256 checksums](https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/SHA256SUMS.txt) · [Test report](./RELEASE-VERIFICATION.md)
 
-## Quick start
+## Plan your first change
 
-1. **Install.** In VS Code, run **Extensions: Install from VSIX…** and reload. For the portable IDE, extract the ZIP into a new folder and run `Xynapse.exe`.
-2. **Connect.** Open a project and [configure a model](./docs/README.md#models) in Xynapse Assistant.
-3. **Try it.** Select code, press <kbd>Ctrl</kbd> + <kbd>L</kbd> and ask how it works. Press <kbd>Ctrl</kbd> + <kbd>I</kbd> to edit a selection.
+1. **Open a folder.** In the Assistant panel, choose **Спланировать задачу** (Plan a task).
+2. **Sketch a solution.** Add steps, connect dependencies and define a check for each step. Compare approaches manually or [connect a model](./docs/README.md#models).
+3. **Review the plan.** Insert the approved version into a chat draft. It stays there until you send it.
 
-## Plan before you edit
+For a worked example, open **Как работает BVC** (How BVC works). The demo compares four ways to count API usage without charging for the same event twice. In this example, **5 of 12 comparisons** settled the result. The remaining seven could no longer change the winner.
 
-How should an app track API costs if a provider sends the same usage event twice?
-
-The [BVC planner in Assistant 1.1.4](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2) lets you compare approaches, inspect dependencies and add a plan to your chat draft. In this example, **5 of 12 comparisons** were enough to pick an event log with unique IDs. The remaining seven votes could no longer change the result.
-
-[Walk through the five votes](./docs/BVC.md) · [All 16 cases](./docs/BVC.md#results)
+[Walk through the five votes](./docs/BVC.md) · [Explore all 16 cases](./docs/BVC.md#results)
 
 ---
 
-[Guide](./docs/README.md) · [Build from source](./docs/BUILD.md) · [Changelog](./CHANGELOG.md) · [Report an issue](https://github.com/jabrailkhalil/xynapse/issues) · [License](./LICENSE) · [Notices](./NOTICE)
+[Build from source](./docs/BUILD.md) · [Changelog](./CHANGELOG.md) · [Report an issue](https://github.com/jabrailkhalil/xynapse/issues) · [License](./LICENSE) · [Notices](./NOTICE)
 
 Built by [Dzhabrail Khalilov](https://github.com/jabrailkhalil) with [Code - OSS](./vscode), [Continue](./plugins/continue-main) and [Claw Code](./runtime).

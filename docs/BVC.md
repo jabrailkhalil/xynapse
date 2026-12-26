@@ -1,6 +1,6 @@
 # BVC planning
 
-[Get Assistant 1.1.4](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2) · [Try it in the editor](#in-the-editor) · [Results](#results) · [Download the data](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/BVC-measurements-1.1.4.zip)
+[Get Xynapse IDE 1.108.1](../README.md#download) · [Try it in the editor](#in-the-editor) · [Results](#results) · [Download the data](https://github.com/jabrailkhalil/xynapse/releases/download/assistant-v1.1.4-bvc.0.2.0-rc.2/BVC-measurements-1.1.4.zip)
 
 ## Can we stop after five votes?
 
@@ -43,15 +43,23 @@ A practical test for design B is to deliver the same event twice and assert that
 
 ## In the editor
 
-1. Open **Xynapse Core → Chats** in [Assistant 1.1.4](https://github.com/jabrailkhalil/xynapse/releases/tag/assistant-v1.1.4-bvc.0.2.0-rc.2). Select the planning action on the welcome screen or the BVC planner beside the model picker. The preview uses Russian labels in the planner.
+<p align="center">
+  <img src="./media/bvc-welcome.png" width="32%" alt="Xynapse Assistant with manual planning and the offline BVC demo">
+  &nbsp;&nbsp;
+  <img src="./media/bvc-plan.png" width="32%" alt="A BVC plan showing steps, dependencies and acceptance checks">
+</p>
+
+1. Open a folder in Xynapse IDE 1.108.1. In Assistant, choose **Спланировать задачу** (Plan a task) or the planner button in the chat toolbar. The planning interface uses Russian labels.
 2. Start with the built-in example. Open a step, inspect its dependencies and edit its acceptance check. The example runs without a model.
 3. For a live task, describe the goal and constraints. The planner uses the text you provide. Include any relevant project details and leave out secrets.
 4. Choose an approach yourself or ask the current chat model to compare options. If the budget runs out before a winner is certain, choose manually or allow more comparisons.
 5. Review the plan. Copy it, save the map as JSON or insert the plan into the chat draft. You decide when to send it.
 
-Creating or rebuilding a map takes one model request. Each review role adds one. Comparing two, three or four options takes up to 2, 6 or 12 requests respectively. You can set a lower limit. Your provider determines the price.
+Creating or editing a map manually uses no model requests. Generating or rebuilding a map with a model takes one request. Each review role adds one. Comparing two, three or four options takes up to 2, 6 or 12 requests respectively. You can set a lower limit. Your provider determines the price.
 
 ## Results
+
+These measurements come from the archived Assistant 1.1.4 study. They cover the voting procedure in the recorded examples. They do not measure total development time in IDE 1.108.1.
 
 We chose the cost example after the experiment to illustrate early stopping. The table covers **all 16 design tasks** in the original order. Each model served as its own baseline.
 
