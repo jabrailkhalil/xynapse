@@ -394,13 +394,6 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 			.pipe(electron({ ...config, platform, arch: arch === 'armhf' ? 'arm' : arch, ffmpegChromium: false, ...customElectronConfig }))
 			.pipe(filter(['**', ...(platform === 'win32' ? [] : ['!LICENSE']), '!version'], { dot: true }));
 
-		if (platform === 'win32') {
-			result = es.merge(
-				result.pipe(rename(f => { if (f.dirname === '.' && f.basename === 'LICENSE') { f.basename = 'LICENSE.electron'; f.extname = '.txt'; } })),
-				gulp.src(['../LICENSE', '../NOTICE'], { base: '..' })
-			);
-		}
-
 		if (platform === 'linux') {
 			result = es.merge(result, gulp.src('resources/completions/bash/code', { base: '.' })
 				.pipe(replace('@@APPNAME@@', product.applicationName))
@@ -412,7 +405,16 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 		}
 
 		if (platform === 'win32') {
-			result = es.merge(result, gulp.src('resources/win32/bin/code.js', { base: 'resources/win32', allowEmpty: true }));
+			result = es.merge(
+				result.pipe(es.through(function (file) {
+					if (file.relative === 'LICENSE') {
+						file.basename = 'LICENSE.electron.txt';
+					}
+					this.emit('data', file);
+				})),
+				gulp.src(['../LICENSE', '../NOTICE'], { base: '..' }),
+				gulp.src('resources/win32/bin/code.js', { base: 'resources/win32', allowEmpty: true })
+			);
 
 			if (quality && quality === 'insider') {
 				result = es.merge(result, gulp.src('resources/win32/insider/bin/code.cmd', { base: 'resources/win32/insider' })
