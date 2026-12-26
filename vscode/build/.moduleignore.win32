@@ -1,0 +1,2 @@
+# node-pty is compiled for the Electron ABI in build/Release.
+node-pty/prebuilds/**

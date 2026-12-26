@@ -392,7 +392,14 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 			.pipe(util.fixWin32DirectoryPermissions())
 			.pipe(filter(['**', '!**/.github/**'], { dot: true })) // https://github.com/microsoft/vscode/issues/116523
 			.pipe(electron({ ...config, platform, arch: arch === 'armhf' ? 'arm' : arch, ffmpegChromium: false, ...customElectronConfig }))
-			.pipe(filter(['**', '!LICENSE', '!version'], { dot: true }));
+			.pipe(filter(['**', ...(platform === 'win32' ? [] : ['!LICENSE']), '!version'], { dot: true }));
+
+		if (platform === 'win32') {
+			result = es.merge(
+				result.pipe(rename(f => { if (f.dirname === '.' && f.basename === 'LICENSE') { f.basename = 'LICENSE.electron'; f.extname = '.txt'; } })),
+				gulp.src(['../LICENSE', '../NOTICE'], { base: '..' })
+			);
+		}
 
 		if (platform === 'linux') {
 			result = es.merge(result, gulp.src('resources/completions/bash/code', { base: '.' })
