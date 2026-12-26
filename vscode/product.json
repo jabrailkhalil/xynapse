@@ -2,6 +2,7 @@
 	"nameShort": "Xynapse",
 	"nameLong": "Xynapse IDE",
 	"quality": "stable",
+	"openToWelcomeMainPage": true,
 	"companyName": "Dzhabrail Khalilov",
 	"copyright": "Copyright (C) 2026 Dzhabrail Khalilov. Licensed under MIT.",
 	"publisherUrl": "https://github.com/jabrailkhalil/xynapse",

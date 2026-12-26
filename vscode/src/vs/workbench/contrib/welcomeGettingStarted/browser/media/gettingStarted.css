@@ -48,6 +48,28 @@
 	white-space: nowrap;
 }
 
+.monaco-workbench .part.editor>.content .gettingStartedContainer .header .product-name {
+	font-weight: 600;
+	letter-spacing: -0.035em;
+}
+
+.monaco-workbench .part.editor>.content .gettingStartedContainer .header .product-name::before {
+	content: '';
+	display: block;
+	width: 1.15em;
+	height: 3px;
+	margin-bottom: 0.4em;
+	border-radius: 2px;
+	background-color: var(--vscode-textLink-foreground);
+}
+
+.monaco-workbench .part.editor>.content .gettingStartedContainer .header .subtitle {
+	font-size: 1.18em;
+	line-height: 1.4;
+	font-weight: 400;
+	color: var(--vscode-descriptionForeground);
+}
+
 .monaco-workbench .part.editor>.content .gettingStartedContainer .title {
 	margin-top: 1em;
 	margin-bottom: 1em;

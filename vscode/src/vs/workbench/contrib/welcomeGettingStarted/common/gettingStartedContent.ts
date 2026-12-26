@@ -100,6 +100,17 @@ type GettingStartedStartEntryContent = BuiltinGettingStartedStartEntry[];
 
 export const startEntries: GettingStartedStartEntryContent = [
 	{
+		id: 'xynapse.openAssistant',
+		title: localize('gettingStarted.xynapseAssistant.title', "Open Xynapse Assistant"),
+		description: localize('gettingStarted.xynapseAssistant.description', "Plan a task with BVC or ask a question about your code."),
+		icon: Codicon.commentDiscussion,
+		when: '!isWeb',
+		content: {
+			type: 'startEntry',
+			command: 'command:xynapse.xynapseGUIView.focus',
+		}
+	},
+	{
 		id: 'welcome.showNewFileEntries',
 		title: localize('gettingStarted.newFile.title', "New File..."),
 		description: localize('gettingStarted.newFile.description', "Open a new untitled text file, notebook, or custom editor."),

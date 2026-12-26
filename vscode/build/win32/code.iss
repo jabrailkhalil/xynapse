@@ -67,6 +67,10 @@ Name: "hungarian"; MessagesFile: "{#RepoDir}\build\win32\i18n\Default.hu.isl,{#R
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl,{#RepoDir}\build\win32\i18n\messages.tr.isl" {#LocalizedLanguageFile("trk")}
 
 [InstallDelete]
+; Remove only the original Electron 39 libraries shipped with Xynapse 1.108.0.
+Type: files; Name: "{app}\dxil.dll"; Check: IsLegacyElectronFile('dxil.dll', '436F128F22050AE27323DA61321A469DE0678DEF7A4E6D86F9CCAD4858724F0A')
+Type: files; Name: "{app}\libEGL.dll"; Check: IsLegacyElectronFile('libEGL.dll', 'DF2581628FDC5E9CE1A7FAF61E1C685730802E31EF828F2E6EB6AECBFA00B02A')
+Type: files; Name: "{app}\libGLESv2.dll"; Check: IsLegacyElectronFile('libGLESv2.dll', '08888AAFCFFD55B349E528F9979C335276AD0FD8C6CE92448179F97557C03EA1')
 Type: filesandordirs; Name: "{app}\resources\app\out"; Check: IsNotBackgroundUpdate
 Type: filesandordirs; Name: "{app}\resources\app\plugins"; Check: IsNotBackgroundUpdate
 Type: filesandordirs; Name: "{app}\resources\app\extensions"; Check: IsNotBackgroundUpdate
@@ -1302,6 +1306,16 @@ end;
 function IsNotBackgroundUpdate(): Boolean;
 begin
   Result := not IsBackgroundUpdate();
+end;
+
+function IsLegacyElectronFile(FileName, ExpectedHash: String): Boolean;
+var
+  FullPath: String;
+begin
+  Result := False;
+  FullPath := AddBackslash(ExpandConstant('{app}')) + FileName;
+  if IsNotBackgroundUpdate() and FileExists(FullPath) then
+    Result := CompareText(GetSHA256OfFile(FullPath), ExpectedHash) = 0;
 end;
 
 // Don't allow installing conflicting architectures
