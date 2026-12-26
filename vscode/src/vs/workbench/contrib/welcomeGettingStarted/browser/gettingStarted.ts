@@ -986,7 +986,7 @@ export class GettingStartedPage extends EditorPane {
 			}
 		}
 
-		if (this.editorInput?.showTelemetryNotice && this.productService.openToWelcomeMainPage) {
+		if (this.editorInput?.showTelemetryNotice && this.productService.openToWelcomeMainPage && this.productService.enableTelemetry && getTelemetryLevel(this.configurationService) !== TelemetryLevel.NONE) {
 			const telemetryNotice = $('p.telemetry-notice');
 			this.buildTelemetryFooter(telemetryNotice);
 			footer.appendChild(telemetryNotice);
