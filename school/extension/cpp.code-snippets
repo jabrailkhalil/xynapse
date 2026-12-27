@@ -1,0 +1,39 @@
+{
+  "Создать программу C++17": {
+    "prefix": "main",
+    "body": [
+      "#include <iostream>",
+      "",
+      "int main() {",
+      "    ${1:std::cout << \"Привет!\" << std::endl;}",
+      "    return 0;",
+      "}"
+    ],
+    "description": "Создать программу C++17"
+  },
+  "Считать целое число": {
+    "prefix": "cin",
+    "body": [
+      "int ${1:n};",
+      "std::cin >> $1;",
+      "$0"
+    ],
+    "description": "Считать целое число"
+  },
+  "Вывести строку": {
+    "prefix": "cout",
+    "body": [
+      "std::cout << ${1:\"Привет!\"} << std::endl;"
+    ],
+    "description": "Вывести строку"
+  },
+  "Перебрать числа": {
+    "prefix": "for",
+    "body": [
+      "for (int ${1:i} = 0; $1 < ${2:10}; ++$1) {",
+      "    ${3:std::cout << $1 << std::endl;}",
+      "}"
+    ],
+    "description": "Перебрать числа"
+  }
+}

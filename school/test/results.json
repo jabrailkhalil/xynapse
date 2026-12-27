@@ -1,0 +1,226 @@
+[
+  {
+    "distribution": "desktop",
+    "defaults": "factory",
+    "mode": "empty-lesson",
+    "version": "1.108.1",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "School home opens without an account or provider",
+      "Only Explorer and Search are pinned to the activity bar",
+      "Factory profile opens only the lesson tab without manually skipping welcome pages",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Browse lessons in python, javascript, typescript, sql, html, cpp",
+      "Open the first Python lesson as a local UTF-8 file",
+      "Run a Python lesson with the editor Run button and read Cyrillic terminal output",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ],
+    "layouts": [
+      {
+        "theme": "vscode-dark",
+        "width": 1392,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      }
+    ]
+  },
+  {
+    "distribution": "desktop",
+    "defaults": "test",
+    "mode": "full",
+    "version": "1.108.1",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "School home opens without an account or provider",
+      "Only Explorer and Search are pinned to the activity bar",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Browse lessons in python, javascript, typescript, sql, html, cpp",
+      "Navigate the lesson tabs with the keyboard",
+      "Compact viewport keeps language and lesson controls on screen",
+      "School home with theme Default Light Modern",
+      "School home with theme Default High Contrast",
+      "School home with theme Default High Contrast Light",
+      "School home with theme Xynapse Orbit",
+      "Open the first Python lesson as a local UTF-8 file",
+      "Run a Python lesson with Ctrl+F5 and read Cyrillic terminal output",
+      "Explain a missing Python colon in Russian and clear the error after correction",
+      "Edit, save and rerun the student file",
+      "Enter closes a completed result",
+      "Resume an edited lesson and reopen a fresh copy without overwriting student work",
+      "Python imports a sibling module and reads interactive input in a Unicode path",
+      "JavaScript runs without an external Node on PATH",
+      "TypeScript runs with a type annotation",
+      "SQLite executes multiple statements and prints a result",
+      "Shift+F5 stops the running student program as well as closing its terminal",
+      "Reopen lessons, compile C++ in a Unicode path and read input without an external compiler",
+      "Format C++ locally with Shift+Alt+F",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ],
+    "layouts": [
+      {
+        "theme": "vscode-dark",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-dark",
+        "width": 676,
+        "height": 573,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-light",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-high-contrast",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-high-contrast-light vscode-high-contrast",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-dark",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      }
+    ]
+  },
+  {
+    "distribution": "desktop",
+    "defaults": "test",
+    "mode": "restricted",
+    "version": "1.108.1",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Restricted Mode blocks Ctrl+F5 in an untrusted folder",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ],
+    "layouts": []
+  },
+  {
+    "distribution": "portable",
+    "defaults": "factory",
+    "mode": "empty-lesson",
+    "version": "1.108.1",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "School home opens without an account or provider",
+      "Only Explorer and Search are pinned to the activity bar",
+      "Factory profile opens only the lesson tab without manually skipping welcome pages",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Browse lessons in python, javascript, typescript, sql, html, cpp",
+      "Open the first Python lesson as a local UTF-8 file",
+      "Run a Python lesson with the editor Run button and read Cyrillic terminal output",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ],
+    "layouts": [
+      {
+        "theme": "vscode-dark",
+        "width": 1392,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      }
+    ]
+  },
+  {
+    "distribution": "portable",
+    "defaults": "test",
+    "mode": "full",
+    "version": "1.108.1",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "School home opens without an account or provider",
+      "Only Explorer and Search are pinned to the activity bar",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Browse lessons in python, javascript, typescript, sql, html, cpp",
+      "Navigate the lesson tabs with the keyboard",
+      "Compact viewport keeps language and lesson controls on screen",
+      "School home with theme Default Light Modern",
+      "School home with theme Default High Contrast",
+      "School home with theme Default High Contrast Light",
+      "School home with theme Xynapse Orbit",
+      "Open the first Python lesson as a local UTF-8 file",
+      "Run a Python lesson with Ctrl+F5 and read Cyrillic terminal output",
+      "Explain a missing Python colon in Russian and clear the error after correction",
+      "Edit, save and rerun the student file",
+      "Enter closes a completed result",
+      "Resume an edited lesson and reopen a fresh copy without overwriting student work",
+      "Python imports a sibling module and reads interactive input in a Unicode path",
+      "JavaScript runs without an external Node on PATH",
+      "TypeScript runs with a type annotation",
+      "SQLite executes multiple statements and prints a result",
+      "Shift+F5 stops the running student program as well as closing its terminal",
+      "Reopen lessons, compile C++ in a Unicode path and read input without an external compiler",
+      "Format C++ locally with Shift+Alt+F",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ],
+    "layouts": [
+      {
+        "theme": "vscode-dark",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-dark",
+        "width": 676,
+        "height": 573,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-light",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-high-contrast",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-high-contrast-light vscode-high-contrast",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      },
+      {
+        "theme": "vscode-dark",
+        "width": 1092,
+        "height": 813,
+        "overflow": 0,
+        "clippedButtons": 0
+      }
+    ]
+  }
+]

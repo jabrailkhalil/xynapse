@@ -1,0 +1,118 @@
+{
+  "name": "school",
+  "publisher": "xynapse",
+  "displayName": "Xynapse Light",
+  "description": "Offline classroom lessons and local program runner for Xynapse Light.",
+  "version": "1.108.1",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.108.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onLanguage:python"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "В ограниченном режиме можно читать уроки. Для запуска кода нужна доверенная папка."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "xynapseLight.home",
+        "title": "Открыть уроки",
+        "category": "Xynapse Light",
+        "icon": "$(home)"
+      },
+      {
+        "command": "xynapseLight.lesson",
+        "title": "Выбрать пример…",
+        "category": "Xynapse Light",
+        "icon": "$(book)"
+      },
+      {
+        "command": "xynapseLight.run",
+        "title": "Запустить программу",
+        "category": "Xynapse Light",
+        "icon": "$(play)"
+      },
+      {
+        "command": "xynapseLight.stop",
+        "title": "Остановить программу",
+        "category": "Xynapse Light",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "xynapseLight.help",
+        "title": "Памятка для класса",
+        "category": "Xynapse Light",
+        "icon": "$(question)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "xynapseLight.run",
+          "group": "navigation@1",
+          "when": "resourceExtname =~ /^\\.(py|js|mjs|cjs|ts|sql|html|htm|cpp|cc|cxx)$/i"
+        },
+        {
+          "command": "xynapseLight.stop",
+          "group": "navigation@2",
+          "when": "xynapseLight.running"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "xynapseLight.stop",
+          "when": "xynapseLight.running"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "xynapseLight.run",
+        "key": "ctrl+f5",
+        "when": "editorTextFocus && resourceExtname =~ /^\\.(py|js|mjs|cjs|ts|sql|html|htm|cpp|cc|cxx)$/i"
+      },
+      {
+        "command": "xynapseLight.stop",
+        "key": "shift+f5",
+        "when": "xynapseLight.running"
+      },
+      {
+        "command": "xynapseLight.home",
+        "key": "ctrl+alt+h"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "python",
+        "path": "./python.code-snippets"
+      },
+      {
+        "language": "cpp",
+        "path": "./cpp.code-snippets"
+      },
+      {
+        "language": "sql",
+        "path": "./sql.code-snippets"
+      }
+    ],
+    "configuration": {
+      "title": "Xynapse Light",
+      "properties": {
+        "xynapseLight.showLessons": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Показывать уроки при запуске, когда нет открытых вкладок."
+        }
+      }
+    }
+  }
+}

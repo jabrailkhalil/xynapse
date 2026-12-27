@@ -1,0 +1,20 @@
+{
+  "Создать таблицу": {
+    "prefix": "create",
+    "body": [
+      "CREATE TABLE ${1:results} (name TEXT, points INTEGER);",
+      "INSERT INTO $1 VALUES ('${2:Лена}', ${3:10});",
+      "SELECT * FROM $1;"
+    ],
+    "description": "Создать таблицу"
+  },
+  "Отобрать и отсортировать строки": {
+    "prefix": "select",
+    "body": [
+      "SELECT ${1:*} FROM ${2:results}",
+      "WHERE ${3:points > 0}",
+      "ORDER BY ${4:points} DESC;"
+    ],
+    "description": "Отобрать и отсортировать строки"
+  }
+}

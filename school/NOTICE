@@ -1,0 +1,22 @@
+Xynapse Light
+Copyright (c) 2026 Dzhabrail Khalilov
+
+Xynapse Light is distributed under the MIT License. See LICENSE.
+The editor includes modified portions of Code - OSS, Copyright (c)
+Microsoft Corporation, licensed under MIT. See resources/app/LICENSE.txt
+and resources/app/ThirdPartyNotices.txt. Russian UI translations are from
+microsoft/vscode-loc, see resources/app/school/Localization-LICENSE.md.
+
+Electron, Chromium, Node.js and built-in components retain their original
+licenses and notices. See LICENSE.electron.txt and LICENSES.chromium.html.
+
+The embedded CPython interpreter, standard library and SQLite module are
+distributed with their license information in resources/app/school/python/LICENSE.txt.
+The native C++ toolchain is a Windows x64 subset of LLVM-MinGW. See
+resources/app/school/cpp/LICENSE.TXT, the notices/ directory beside it and the
+supplied headers. Upstream sources are available at
+https://github.com/mstorsjo/llvm-mingw/tree/20261215
+https://github.com/mingw-w64/mingw-w64/tree/6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875
+
+Sources, distribution versions and archive hashes are recorded in school/
+in the corresponding source release at https://github.com/jabrailkhalil/xynapse.
