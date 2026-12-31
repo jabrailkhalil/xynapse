@@ -1,102 +1,795 @@
 [
   {
+    "suite": "simple",
     "distribution": "desktop",
-    "defaults": "factory",
-    "mode": "empty-lesson",
-    "version": "1.108.1",
+    "mode": "session",
+    "version": "1.108.8",
     "graphics": "system",
     "passed": [
-      "Offline workbench loads in a fresh test profile",
-      "School home opens without an account or provider",
-      "Only Explorer and Search are pinned to the activity bar",
-      "Factory profile opens only the lesson tab without manually skipping welcome pages",
-      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
-      "Browse lessons in python, javascript, typescript, sql, html, cpp",
-      "Open the first Python lesson as a local UTF-8 file",
-      "Run a Python lesson with the editor Run button and read Cyrillic terminal output",
-      "No errors in native, renderer or extension host logs and no Assistant profile"
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Debug saves the draft and pauses before line one without any setup",
+      "F6 advances one line and F7 reveals the current value on request",
+      "Enter reaches input(), typed input reaches Python and Continue runs to the end",
+      "Interactive Python retains a variable across separate commands",
+      "Restart clears console state, an error leaves it usable and Shift+F5 stops it",
+      "Ctrl+C stops a fresh debug session and leaves the saved Python file unchanged",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
     ],
     "layouts": [
       {
-        "theme": "vscode-dark",
-        "width": 1392,
-        "height": 813,
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
         "overflow": 0,
-        "clippedButtons": 0
+        "clipped": []
       }
     ]
   },
   {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "library",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "session",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Debug saves the draft and pauses before line one without any setup",
+      "F6 advances one line and F7 reveals the current value on request",
+      "Enter reaches input(), typed input reaches Python and Continue runs to the end",
+      "Interactive Python retains a variable across separate commands",
+      "Restart clears console state, an error leaves it usable and Shift+F5 stops it",
+      "Ctrl+C stops a fresh debug session and leaves the saved Python file unchanged",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "library",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "zoom",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Ctrl+wheel changes the whole window over the Start webview and can be reversed",
+      "Ordinary wheel leaves the scale alone and Ctrl+wheel over code keeps text zoom independent",
+      "Russian button labels, tooltip, mouse, keyboard and reset work independently of UI zoom",
+      "At 640px all three buttons work and the enlarged Python program still saves and runs",
+      "Built-in Python, HTML and TypeScript labels resolve in Russian",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "After background scans the command palette shows the localized JSON command without an English subtitle",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "zoom-small",
+        "width": 640,
+        "height": 600,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 592,
+          "height": 513
+        }
+      },
+      {
+        "name": "zoom-editor",
+        "width": 1366,
+        "height": 800,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 1318,
+          "height": 713
+        }
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "zoom-relaunch",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Editor text zoom persists and can be reset after a restart",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "zoom",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Ctrl+wheel changes the whole window over the Start webview and can be reversed",
+      "Ordinary wheel leaves the scale alone and Ctrl+wheel over code keeps text zoom independent",
+      "Russian button labels, tooltip, mouse, keyboard and reset work independently of UI zoom",
+      "At 640px all three buttons work and the enlarged Python program still saves and runs",
+      "Built-in Python, HTML and TypeScript labels resolve in Russian",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "After background scans the command palette shows the localized JSON command without an English subtitle",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "zoom-small",
+        "width": 640,
+        "height": 600,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 592,
+          "height": 513
+        }
+      },
+      {
+        "name": "zoom-editor",
+        "width": 1366,
+        "height": 800,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 1318,
+          "height": 713
+        }
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "zoom-relaunch",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Editor text zoom persists and can be reset after a restart",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "protected-zone",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "A Windows zone marker keeps a standalone file restricted",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "protected-policy",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "An explicit restriction on empty windows is respected",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "direct-file",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Open an external Python file directly with a fresh profile and normal workspace trust",
+      "Opening a program alone never starts it or asks for permission",
+      "Click 1 runs the original Cyrillic filename and prints 1 without a prompt",
+      "Click 2 runs the original Cyrillic filename and prints 1 without a prompt",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [],
+    "runAttempts": [
+      "first click ran immediately",
+      "second click ran immediately"
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "direct-sibling",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "In a new window Ctrl+F5 saves and runs edits to main.py without a prompt",
+      "After closing a file, a new Python draft runs as main.py and keeps the original intact",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "direct-file",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Open an external Python file directly with a fresh profile and normal workspace trust",
+      "Opening a program alone never starts it or asks for permission",
+      "Click 1 runs the original Cyrillic filename and prints 1 without a prompt",
+      "Click 2 runs the original Cyrillic filename and prints 1 without a prompt",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [],
+    "runAttempts": [
+      "first click ran immediately",
+      "second click ran immediately"
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "direct-sibling",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "In a new window Ctrl+F5 saves and runs edits to main.py without a prompt",
+      "After closing a file, a new Python draft runs as main.py and keeps the original intact",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "run-menu",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Run menu launches, reveals the hidden result, stops, and keeps Run as the main action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "last-tab",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Cancel keeps the same unsaved Python tab and all its text after Ctrl+W",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Save from the last tab returns to Start in the same window and Resume restores the program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Closing one of two languages leaves the other editor active without Start",
+      "Closing a saved file with Ctrl+W returns to Start",
+      "Closing an untouched draft returns to Start without a prompt or a new file",
+      "Discard closes only the temporary JavaScript draft and preserves the saved Python program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "The window stays alive after closing Start and the previous file is still accessible",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ],
+    "saveOnClose": "picker"
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "last-tab-relaunch",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "A normal window exit and restart restore only the saved Python file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "dirty-exit",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the actual window with a modified untitled buffer",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "recover",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Window restart restores the exact unsaved Python buffer before any action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "dirty-exit",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the actual window with a modified untitled buffer",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "recover",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Window restart restores the exact unsaved Python buffer before any action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "factory",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the untouched Python tab without any save prompt",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "edges",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Open the native language picker with Enter and leave it with Escape",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Switch a clean Python tab to C++ and compile with Ctrl+F5",
+      "Create a C++ draft with Ctrl+N, switch it to Python and type at 640×600",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Ctrl+S saves main-2.py beside main.py without overwriting it",
+      "Switch a clean C++ draft back to Python and run with Ctrl+F5",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Close the last tab and create a fresh editable file with Ctrl+N",
+      "Escape cancels Open and Save As without losing edits or creating a file",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "narrow",
+        "width": 640,
+        "height": 600,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 592,
+          "height": 513
+        }
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "relaunch",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "A second launch restores the last program without opening an extra draft",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "relaunch",
+        "width": 1280,
+        "height": 720,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 1232,
+          "height": 633
+        }
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "mode": "full",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "Start page fits 900×600 (compact-dark)",
+      "Start page fits 900×600 (compact-light)",
+      "Start page fits 1366×800 (light)",
+      "The first Python click closes Start and opens one empty editor",
+      "Native editor actions are visible, labelled in Russian and reachable with the mouse",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Type, save and run Python from the native editor toolbar",
+      "Switch away from unsaved JavaScript and recover the edits before the first save",
+      "Run javascript without a file prompt using Ctrl+F5",
+      "Run typescript without a file prompt using the native toolbar",
+      "Run cpp without a file prompt using the native toolbar",
+      "Run sql without a file prompt using the native toolbar",
+      "Save an HTML page without launching an external browser",
+      "Exactly 6 saved file tab(s) remain, with no dirty duplicates",
+      "Switching tabs or selecting a language restores the saved contents",
+      "Save As creates a named copy and leaves the original intact",
+      "New keeps the language and a blank draft runs without a save prompt",
+      "Open a Cyrillic file and stop the process, including its Python child",
+      "Ctrl+Alt+H opens Start and Resume returns to the last file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "compact-dark",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 852,
+        "height": 513,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "compact-light",
+        "theme": "vscode-light vscode-reduce-motion",
+        "width": 852,
+        "height": 513,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "light",
+        "theme": "vscode-light vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "portable profile",
+    "mode": "full",
+    "version": "1.108.8",
+    "graphics": "software",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "Start page fits 900×600 (compact-dark)",
+      "Start page fits 900×600 (compact-light)",
+      "Start page fits 1366×800 (light)",
+      "The first Python click closes Start and opens one empty editor",
+      "Native editor actions are visible, labelled in Russian and reachable with the mouse",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Type, save and run Python from the native editor toolbar",
+      "Switch away from unsaved JavaScript and recover the edits before the first save",
+      "Run javascript without a file prompt using Ctrl+F5",
+      "Run typescript without a file prompt using the native toolbar",
+      "Run cpp without a file prompt using the native toolbar",
+      "Run sql without a file prompt using the native toolbar",
+      "Save an HTML page without launching an external browser",
+      "Exactly 6 saved file tab(s) remain, with no dirty duplicates",
+      "Switching tabs or selecting a language restores the saved contents",
+      "Save As creates a named copy and leaves the original intact",
+      "New keeps the language and a blank draft runs without a save prompt",
+      "Open a Cyrillic file and stop the process, including its Python child",
+      "Ctrl+Alt+H opens Start and Resume returns to the last file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "compact-dark",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 852,
+        "height": 513,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "compact-light",
+        "theme": "vscode-light vscode-reduce-motion",
+        "width": 852,
+        "height": 513,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "name": "light",
+        "theme": "vscode-light vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ]
+  },
+  {
+    "suite": "desktop",
     "distribution": "desktop",
     "defaults": "test",
     "mode": "full",
-    "version": "1.108.1",
+    "version": "1.108.8",
     "graphics": "system",
     "passed": [
       "Offline workbench loads in a fresh test profile",
       "School home opens without an account or provider",
-      "Only Explorer and Search are pinned to the activity bar",
+      "The original activity bar and six language buttons are visible, with tooltips and no exercises",
       "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
-      "Browse lessons in python, javascript, typescript, sql, html, cpp",
-      "Navigate the lesson tabs with the keyboard",
-      "Compact viewport keeps language and lesson controls on screen",
+      "Navigate the language buttons with the keyboard",
+      "Compact viewport keeps language and file controls on screen",
       "School home with theme Default Light Modern",
       "School home with theme Default High Contrast",
       "School home with theme Default High Contrast Light",
       "School home with theme Xynapse Orbit",
-      "Open the first Python lesson as a local UTF-8 file",
-      "Run a Python lesson with Ctrl+F5 and read Cyrillic terminal output",
-      "Explain a missing Python colon in Russian and clear the error after correction",
+      "Create a blank Python draft and type a program",
+      "Run a Python draft and read Cyrillic terminal output",
+      "Report a missing Python colon in Russian and clear the error after correction",
       "Edit, save and rerun the student file",
       "Enter closes a completed result",
-      "Resume an edited lesson and reopen a fresh copy without overwriting student work",
+      "Resume an edited program from the start page",
       "Python imports a sibling module and reads interactive input in a Unicode path",
       "JavaScript runs without an external Node on PATH",
       "TypeScript runs with a type annotation",
       "SQLite executes multiple statements and prints a result",
       "Shift+F5 stops the running student program as well as closing its terminal",
-      "Reopen lessons, compile C++ in a Unicode path and read input without an external compiler",
+      "Select C++ from Start, compile in a Unicode path and read input without an external compiler",
       "Format C++ locally with Shift+Alt+F",
       "No errors in native, renderer or extension host logs and no Assistant profile"
     ],
     "layouts": [
       {
-        "theme": "vscode-dark",
+        "theme": "vscode-dark vscode-reduce-motion",
         "width": 1092,
         "height": 813,
         "overflow": 0,
         "clippedButtons": 0
       },
       {
-        "theme": "vscode-dark",
+        "theme": "vscode-dark vscode-reduce-motion",
         "width": 676,
         "height": 573,
         "overflow": 0,
         "clippedButtons": 0
       },
       {
-        "theme": "vscode-light",
+        "theme": "vscode-light vscode-reduce-motion",
         "width": 1092,
         "height": 813,
         "overflow": 0,
         "clippedButtons": 0
       },
       {
-        "theme": "vscode-high-contrast",
+        "theme": "vscode-high-contrast vscode-reduce-motion",
         "width": 1092,
         "height": 813,
         "overflow": 0,
         "clippedButtons": 0
       },
       {
-        "theme": "vscode-high-contrast-light vscode-high-contrast",
+        "theme": "vscode-high-contrast-light vscode-high-contrast vscode-reduce-motion",
         "width": 1092,
         "height": 813,
         "overflow": 0,
         "clippedButtons": 0
       },
       {
-        "theme": "vscode-dark",
+        "theme": "vscode-dark vscode-reduce-motion",
         "width": 1092,
         "height": 813,
         "overflow": 0,
@@ -105,10 +798,11 @@
     ]
   },
   {
+    "suite": "desktop",
     "distribution": "desktop",
     "defaults": "test",
     "mode": "restricted",
-    "version": "1.108.1",
+    "version": "1.108.8",
     "graphics": "system",
     "passed": [
       "Offline workbench loads in a fresh test profile",
@@ -119,25 +813,25 @@
     "layouts": []
   },
   {
-    "distribution": "portable",
+    "suite": "desktop",
+    "distribution": "desktop",
     "defaults": "factory",
-    "mode": "empty-lesson",
-    "version": "1.108.1",
+    "mode": "empty-draft",
+    "version": "1.108.8",
     "graphics": "system",
     "passed": [
       "Offline workbench loads in a fresh test profile",
       "School home opens without an account or provider",
-      "Only Explorer and Search are pinned to the activity bar",
-      "Factory profile opens only the lesson tab without manually skipping welcome pages",
+      "The original activity bar and six language buttons are visible, with tooltips and no exercises",
+      "Factory profile opens the original start screen",
       "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
-      "Browse lessons in python, javascript, typescript, sql, html, cpp",
-      "Open the first Python lesson as a local UTF-8 file",
-      "Run a Python lesson with the editor Run button and read Cyrillic terminal output",
+      "Create a blank Python draft and type a program",
+      "Run a Python draft and read Cyrillic terminal output",
       "No errors in native, renderer or extension host logs and no Assistant profile"
     ],
     "layouts": [
       {
-        "theme": "vscode-dark",
+        "theme": "vscode-dark vscode-reduce-motion",
         "width": 1392,
         "height": 813,
         "overflow": 0,
@@ -146,81 +840,132 @@
     ]
   },
   {
-    "distribution": "portable",
-    "defaults": "test",
-    "mode": "full",
-    "version": "1.108.1",
+    "suite": "simple",
+    "distribution": "desktop",
+    "verification": "Repeated in a clean standard account after correcting the UI test driver",
+    "mode": "edges",
+    "version": "1.108.8",
     "graphics": "system",
     "passed": [
-      "Offline workbench loads in a fresh test profile",
-      "School home opens without an account or provider",
-      "Only Explorer and Search are pinned to the activity bar",
-      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
-      "Browse lessons in python, javascript, typescript, sql, html, cpp",
-      "Navigate the lesson tabs with the keyboard",
-      "Compact viewport keeps language and lesson controls on screen",
-      "School home with theme Default Light Modern",
-      "School home with theme Default High Contrast",
-      "School home with theme Default High Contrast Light",
-      "School home with theme Xynapse Orbit",
-      "Open the first Python lesson as a local UTF-8 file",
-      "Run a Python lesson with Ctrl+F5 and read Cyrillic terminal output",
-      "Explain a missing Python colon in Russian and clear the error after correction",
-      "Edit, save and rerun the student file",
-      "Enter closes a completed result",
-      "Resume an edited lesson and reopen a fresh copy without overwriting student work",
-      "Python imports a sibling module and reads interactive input in a Unicode path",
-      "JavaScript runs without an external Node on PATH",
-      "TypeScript runs with a type annotation",
-      "SQLite executes multiple statements and prints a result",
-      "Shift+F5 stops the running student program as well as closing its terminal",
-      "Reopen lessons, compile C++ in a Unicode path and read input without an external compiler",
-      "Format C++ locally with Shift+Alt+F",
-      "No errors in native, renderer or extension host logs and no Assistant profile"
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Open the native language picker with Enter and leave it with Escape",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Switch a clean Python tab to C++ and compile with Ctrl+F5",
+      "Create a C++ draft with Ctrl+N, switch it to Python and type at 640×600",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Ctrl+S saves main-2.py beside main.py without overwriting it",
+      "Switch a clean C++ draft back to Python and run with Ctrl+F5",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Close the last tab and create a fresh editable file with Ctrl+N",
+      "Escape cancels Open and Save As without losing edits or creating a file",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
     ],
     "layouts": [
       {
-        "theme": "vscode-dark",
-        "width": 1092,
-        "height": 813,
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
         "overflow": 0,
-        "clippedButtons": 0
+        "clipped": []
       },
       {
-        "theme": "vscode-dark",
-        "width": 676,
-        "height": 573,
-        "overflow": 0,
-        "clippedButtons": 0
-      },
-      {
-        "theme": "vscode-light",
-        "width": 1092,
-        "height": 813,
-        "overflow": 0,
-        "clippedButtons": 0
-      },
-      {
-        "theme": "vscode-high-contrast",
-        "width": 1092,
-        "height": 813,
-        "overflow": 0,
-        "clippedButtons": 0
-      },
-      {
-        "theme": "vscode-high-contrast-light vscode-high-contrast",
-        "width": 1092,
-        "height": 813,
-        "overflow": 0,
-        "clippedButtons": 0
-      },
-      {
-        "theme": "vscode-dark",
-        "width": 1092,
-        "height": 813,
-        "overflow": 0,
-        "clippedButtons": 0
+        "name": "narrow",
+        "width": 640,
+        "height": 600,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 592,
+          "height": 513
+        }
       }
     ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "verification": "Repeated in a clean standard account after correcting the UI test driver",
+    "mode": "relaunch",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "A second launch restores the last program without opening an extra draft",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "relaunch",
+        "width": 1280,
+        "height": 720,
+        "editor": {
+          "x": 48,
+          "y": 65,
+          "width": 1232,
+          "height": 633
+        }
+      }
+    ]
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "verification": "Repeated in a clean standard account after correcting the UI test driver",
+    "mode": "last-tab",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Cancel keeps the same unsaved Python tab and all its text after Ctrl+W",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Save from the last tab returns to Start in the same window and Resume restores the program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Closing one of two languages leaves the other editor active without Start",
+      "Closing a saved file with Ctrl+W returns to Start",
+      "Closing an untouched draft returns to Start without a prompt or a new file",
+      "Discard closes only the temporary JavaScript draft and preserves the saved Python program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "The window stays alive after closing Start and the previous file is still accessible",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": [
+      {
+        "name": "first-launch",
+        "theme": "vscode-dark vscode-reduce-motion",
+        "width": 1318,
+        "height": 713,
+        "overflow": 0,
+        "clipped": []
+      }
+    ],
+    "saveOnClose": "picker"
+  },
+  {
+    "suite": "simple",
+    "distribution": "desktop",
+    "verification": "Repeated in a clean standard account after correcting the UI test driver",
+    "mode": "last-tab-relaunch",
+    "version": "1.108.8",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "A normal window exit and restart restore only the saved Python file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ],
+    "layouts": []
   }
 ]

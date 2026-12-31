@@ -10,7 +10,10 @@ const { chromium } = require(resolve(process.argv[3]));
 const exe = resolve(process.argv[2]);
 const app = resolve(dirname(exe), 'resources/app');
 const root = join(app, 'extensions/xynapse-school');
-const lessons = require(join(root, 'lessons'));
+const lessons = require('./fixtures');
+assert.ok(!fs.existsSync(join(root, 'lessons.js')));
+assert.ok(!fs.existsSync(join(root, 'helpers.js')));
+assert.ok(!fs.readdirSync(root).some(name => name.endsWith('.code-snippets')));
 const python = join(app, 'school/python/python.exe');
 const cpp = join(app, 'school/cpp/bin/g++.exe');
 const workspace = resolve(__dirname, '../../tmp');
@@ -62,7 +65,7 @@ async function main() {
       console.log('ok', id);
     }
     await page.goto(pathToFileURL(join(dirname(exe), 'Guide.html')).href);
-    assert.ok((await page.locator('body').innerText()).includes('Учителю'));
+    assert.ok((await page.locator('body').innerText()).includes('Xynapse'));
     assert.deepEqual(network, []);
     console.log('ok Guide.html');
   } finally {

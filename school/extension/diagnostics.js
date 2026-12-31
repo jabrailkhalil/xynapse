@@ -4,6 +4,8 @@ const vscode = require('vscode');
 const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { workspace, window, languages, Range } = vscode;
+const { tools, environment } = require('./runtime');
+const binaries = tools(vscode.env.appRoot);
 const root = path.join(vscode.env.appRoot, 'school');
 
 const parse = [
@@ -17,21 +19,28 @@ const parse = [
 
 function tool(binary, args, source, done) {
   const child = execFile(binary, args, {
-    cwd: root, timeout: 5000, windowsHide: true, maxBuffer: 2 * 1024 * 1024
+    cwd: root, env: environment(), timeout: 5000, windowsHide: true, maxBuffer: 2 * 1024 * 1024
   }, (error, output) => done(error ? '' : output));
   child.stdin.on('error', () => {}); // The child can exit before a large paste finishes.
   child.stdin.end(source, 'utf8');
   return child;
 }
 
-function hint(message, type) {
-  if (type === 'IndentationError') return 'Проверь отступы. Внутри блока добавь четыре пробела.';
-  if (type === 'TabError') return 'Замени табуляцию пробелами. Важно, чтобы отступы были одинаковыми.';
-  if (message.includes('expected ' + "':'")) return 'Добавь двоеточие в конце строки.';
-  if (message.startsWith('unterminated string')) return 'Проверь, что у строки есть закрывающая кавычка.';
-  if (message.includes('was never closed')) return 'Добавь закрывающую скобку.';
-  if (message.startsWith('invalid syntax')) return 'Проверь запись выражения и знаки рядом с выделением.';
-  return 'В этом месте Python не может разобрать программу.';
+function syntaxMessage(message, type) {
+  if (type === 'TabError') return 'В отступах смешаны пробелы и табуляция.';
+  if (type === 'IndentationError') {
+    if (message.startsWith('unexpected indent')) return 'Лишний отступ.';
+    if (message.startsWith('expected an indented block')) return 'Ожидался блок с отступом.';
+    return 'Неверный уровень отступа.';
+  }
+  if (message.startsWith("expected ':'")) return 'Ожидалось двоеточие.';
+  if (message.startsWith('unterminated string') || message.startsWith('unterminated triple-quoted')) {
+    return 'Незавершённая строка.';
+  }
+  if (message.includes('was never closed')) return 'Незакрытая скобка.';
+  if (message.startsWith('unmatched') || message.startsWith('closing parenthesis')) return 'Несогласованные скобки.';
+  if (message.startsWith('invalid syntax')) return 'Синтаксическая ошибка.';
+  return message;
 }
 
 function diagnostics(context) {
@@ -52,10 +61,11 @@ function diagnostics(context) {
     const version = doc.version;
     timer = setTimeout(() => {
       if (doc.isClosed || doc.version !== version) return;
+      if (doc.lineCount > 12000 || doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > 256 * 1024) return;
       const source = doc.getText();
-      if (source.length > 256 * 1024) return;
+      if (!source.trim()) return;
       // The submitted code is parsed in isolated mode, never imported or executed.
-      const child = tool(path.join(root, 'python', 'python.exe'),
+      const child = tool(binaries.python,
         ['-I', '-S', '-B', '-X', 'utf8', '-c', parse], source, output => {
           if (active !== child || doc.isClosed || doc.version !== version || !output) return;
           let data;
@@ -65,13 +75,13 @@ function diagnostics(context) {
           const offset = Array.from(row.text).slice(0, Math.max(0, col - 1)).join('').length;
           const start = Math.min(offset, Math.max(0, row.text.length - 1));
           const range = new Range(row.lineNumber, start, row.lineNumber, Math.min(row.text.length, start + 1));
-          const problem = new vscode.Diagnostic(range, hint(message, type) + '\n' + message,
-            vscode.DiagnosticSeverity.Error);
+          const problem = new vscode.Diagnostic(range, syntaxMessage(message, type), vscode.DiagnosticSeverity.Error);
+          problem.code = type;
           problem.source = 'Python';
           collection.set(doc.uri, [problem]);
         });
       active = child;
-    }, 500);
+    }, 650);
   }
 
   context.subscriptions.push(collection, { dispose: cancel },
@@ -86,7 +96,7 @@ function diagnostics(context) {
         if (!workspace.isTrusted || !input || input.length > 512 * 1024) return [];
         const version = doc.version;
         return new Promise(resolve => {
-          const child = tool(path.join(root, 'cpp', 'bin', 'clang-format.exe'),
+          const child = tool(binaries.format,
             ['--style={BasedOnStyle: LLVM, IndentWidth: ' + options.tabSize + ', SortIncludes: Never}'],
             input, output => {
               subscription.dispose();

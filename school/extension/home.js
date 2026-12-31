@@ -1,7 +1,5 @@
 'use strict';
 
-const lessons = require('./lessons');
-
 const languages = [
   ['python', 'Python', 'Py'],
   ['javascript', 'JavaScript', 'JS'],
@@ -15,11 +13,8 @@ const icons = {
   open: '<path d="M6 3h7l5 5v13H6z M13 3v6h5 M9 13h6 M9 17h4"/>',
   openFolder: '<path d="M3 19V5h7l2 3h9v11z M3 11h18"/>',
   resume: '<path d="M3 4v5h5 M3 9a9 9 0 1 1 1 8 M12 7v5l3 2"/>',
-  help: '<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2c-1.6 1-2 1.5-2 3 M12 17h.01"/>',
-  launch: '<path d="M4 12h16 M14 6l6 6-6 6"/>',
   database: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13a8 3 0 0 0 16 0v-13 M4 12a8 3 0 0 0 16 0"/>',
   code: '<path d="m7 6-5 6 5 6 M17 6l5 6-5 6 M14 4l-4 16"/>',
-  play: '<path d="m6 4 13 8-13 8z"/>',
 };
 
 function icon(name) {
@@ -58,39 +53,16 @@ const orbit = `<svg class="orbit" aria-hidden="true" viewBox="0 0 260 126" fill=
   </g>
 </svg>`;
 
-function lessonButton(lesson, index) {
-  return `<button type="button" class="lesson" data-lesson="${text(lesson.id)}">
-    <span class="number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
-    <span class="lesson-body">
-      <strong>${text(lesson.title)}</strong>
-      <span class="description">${text(lesson.description)}</span>
-    </span>
-    <span class="launch"><span>Открыть</span>${icon('launch')}</span>
-  </button>`;
-}
-
 function renderHome(webview, extensionUri, vscode, nonce) {
   if (!/^[\w+/=-]+$/.test(nonce) || typeof nonce !== 'string') {
     throw new Error('A script nonce is required for the Xynapse Light start page.');
   }
   const resource = file => text(webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, file)));
-  const tabs = languages.map(([id, title, badge], index) => `
-    <button type="button" class="language" role="tab" data-language="${id}" id="tab-${id}"
-      aria-selected="${index === 0}" aria-controls="panel-${id}" tabindex="${index === 0 ? 0 : -1}">
+  const buttons = languages.map(([id, title, badge]) => `
+    <button type="button" class="language" data-language="${id}" title="Создать пустой файл · ${title}">
       <span class="badge" aria-hidden="true">${icons[badge] ? icon(badge) : badge}</span>
       ${title}
     </button>`);
-  const panels = languages.map(([id], index) => `
-    <section class="examples" role="tabpanel" id="panel-${id}" aria-labelledby="tab-${id}"${index ? ' hidden' : ''}>
-      <div class="lessons">
-        ${lessons.filter(lesson => lesson.language === id).map(lessonButton).join('\n')}
-      </div>
-      <p class="hint">
-        ${icon('play')}<span>В редакторе нажми <kbd>Ctrl</kbd> + <kbd>F5</kbd> или кнопку <b>▷</b> справа вверху.
-        ${id === 'html' ? 'Страница откроется в браузере.' :
-          'Результат появится в терминале.'}</span>
-      </p>
-    </section>`);
 
   return `<!doctype html>
 <html lang="ru">
@@ -107,28 +79,26 @@ function renderHome(webview, extensionUri, vscode, nonce) {
     <header>
       <div class="brand">${logo}<span>Xynapse <em>Light</em></span></div>
       <nav aria-label="Действия с файлами">
-        <button type="button" data-action="open">${icon('open')}Открыть файл</button>
-        <button type="button" data-action="openFolder">${icon('openFolder')}Открыть папку</button>
-        <button type="button" data-action="resume">${icon('resume')}Последний файл</button>
+        <button type="button" data-action="open" title="Открыть файл с компьютера (Ctrl+O)">${icon('open')}Открыть файл</button>
+        <button type="button" data-action="openFolder" title="Показать файлы папки в проводнике слева">${icon('openFolder')}Открыть папку</button>
+        <button type="button" data-action="resume" title="Вернуться к последнему открытому файлу">${icon('resume')}Последний файл</button>
       </nav>
-      <button type="button" class="help" data-action="help" aria-label="Справка" title="Справка">${icon('help')}</button>
     </header>
     <main>
       <div class="hero">
         <div>
           <h1>С чего начнём?</h1>
-          <p>Выбери язык и открой задание в редакторе.</p>
+          <p>Выбери язык для нового файла.</p>
         </div>
         ${orbit}
       </div>
-      <div class="languages" role="tablist" aria-label="Языки программирования">
-        ${tabs.join('')}
+      <div class="languages" role="group" aria-label="Языки программирования">
+        ${buttons.join('')}
       </div>
-      ${panels.join('')}
     </main>
   </div>
 </body>
 </html>`;
 }
 
-module.exports = { renderHome };
+module.exports = { renderHome, languages };

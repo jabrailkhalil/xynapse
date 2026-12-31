@@ -2,59 +2,30 @@
 
 (() => {
   const vscode = acquireVsCodeApi();
-  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-
-  function select(tab, focus) {
-    for (const item of tabs) {
-      const active = item === tab;
-      item.tabIndex = active ? 0 : -1;
-      item.setAttribute('aria-selected', String(active));
-      document.getElementById(item.getAttribute('aria-controls')).hidden = !active;
-    }
-    vscode.setState({ language: tab.dataset.language });
-    if (focus) tab.focus();
-  }
-
-  const savedLanguage = vscode.getState()?.language;
-  const saved = tabs.find(item => item.dataset.language === savedLanguage);
-  if (saved) select(saved, false);
-
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => select(tab, false));
-    tab.addEventListener('keydown', event => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      let next;
-      switch (event.key) {
-        case 'ArrowRight':
-        case 'ArrowDown':
-          next = (index + 1) % tabs.length;
-          break;
-        case 'ArrowLeft':
-        case 'ArrowUp':
-          next = (index + tabs.length - 1) % tabs.length;
-          break;
-        case 'Home':
-          next = 0;
-          break;
-        case 'End':
-          next = tabs.length - 1;
-          break;
-        default:
-          return;
-      }
-      event.preventDefault();
-      select(tabs[next], true);
-    });
-  });
-
-  for (const button of document.querySelectorAll('[data-lesson]')) {
+  window.addEventListener('wheel', event => {
+    if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || !event.deltaY) return;
+    event.preventDefault();
+    vscode.postMessage({ type: 'zoom', delta: event.deltaY, mode: event.deltaMode });
+  }, { passive: false });
+  const languages = [...document.querySelectorAll('button[data-language]')];
+  for (const [index, button] of languages.entries()) {
     button.addEventListener('click', () => {
-      vscode.postMessage({ type: 'lesson', id: button.dataset.lesson });
+      vscode.postMessage({ type: 'new', language: button.dataset.language });
+    });
+    button.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const count = languages.length;
+      const next = {
+        ArrowRight: (index + 1) % count, ArrowLeft: (index + count - 1) % count,
+        ArrowUp: (index + count - 1) % count, ArrowDown: (index + 1) % count,
+        Home: 0, End: count - 1
+      }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      languages[next].focus();
     });
   }
   for (const button of document.querySelectorAll('[data-action]')) {
-    button.addEventListener('click', () => {
-      vscode.postMessage({ type: button.dataset.action });
-    });
+    button.addEventListener('click', () => vscode.postMessage({ type: button.dataset.action }));
   }
 })();

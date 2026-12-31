@@ -67,7 +67,7 @@ async function checkLayout(name) {
   await delay(360);
   const layout = await home.evaluate(() => {
     const root = document.documentElement;
-    const rects = [...document.querySelectorAll('button[data-language], button[data-lesson]')]
+    const rects = [...document.querySelectorAll('button[data-language], button[data-action]')]
       .filter((button) => button.getClientRects().length)
       .map((button) => button.getBoundingClientRect());
     return {
@@ -82,7 +82,7 @@ async function checkLayout(name) {
   await snap(name);
   assert.ok(layout.width > 0 && layout.height > 0);
   assert.ok(layout.overflow <= 1, 'Home scrolls horizontally in ' + name);
-  assert.equal(layout.clippedButtons, 0, 'Lesson buttons leave the viewport in ' + name);
+  assert.equal(layout.clippedButtons, 0, 'Start buttons leave the viewport in ' + name);
 }
 async function theme(id, className) {
   const p = join(profile, 'User', 'settings.json');
@@ -104,37 +104,27 @@ async function checkHome() {
   ok('School home opens without an account or provider');
   const views = page.locator('.part.activitybar .composite-bar .action-item:visible');
   assert.equal(await views.count(), 2);
-  await views.nth(0).locator('.codicon-explorer-view-icon').waitFor();
-  await views.nth(1).locator('.codicon-search-view-icon').waitFor();
-  ok('Only Explorer and Search are pinned to the activity bar');
+  assert.equal(await home.locator('[data-lesson], .lesson, .hint').count(), 0);
+  assert.equal(await home.locator('button[data-language]').count(), 6);
+  assert.equal(await home.locator('button[title]').count(), 9);
+  ok('The original activity bar and six language buttons are visible, with tooltips and no exercises');
   if (defaults === 'factory') {
     const tabs = page.locator('.part.editor .tab:visible');
     assert.equal(await tabs.count(), 1);
-    assert.match(await tabs.first().innerText(), /Уроки/);
-    ok('Factory profile opens only the lesson tab without manually skipping welcome pages');
+    assert.match(await tabs.first().innerText(), /Начало/);
+    ok('Factory profile opens the original start screen');
   }
   checkExtensions();
-  const languages = ['python', 'javascript', 'typescript', 'sql', 'html'];
-  if (cpp !== 'skip') languages.push('cpp');
-  for (const lang of languages) {
-    await home.locator('button[data-language="' + lang + '"]').click();
-    const lessons = home.locator('button[data-lesson]:visible');
-    await lessons.first().waitFor();
-    assert.ok(await lessons.count() >= 3, 'Expected three lessons for ' + lang);
-  }
-  await home.locator('button[data-language="python"]').click();
-  await home.locator('button[data-lesson="py-hello"]').waitFor();
-  ok('Browse lessons in ' + languages.join(', '));
   if (mode !== 'full') return;
   await home.locator('button[data-language="python"]').press('ArrowRight');
-  await home.locator('button[data-language="javascript"][aria-selected="true"]:focus').waitFor();
+  await home.locator('button[data-language="javascript"]:focus').waitFor();
   await home.locator('button[data-language="javascript"]').press('Home');
-  await home.locator('button[data-language="python"][aria-selected="true"]:focus').waitFor();
-  ok('Navigate the lesson tabs with the keyboard');
+  await home.locator('button[data-language="python"]:focus').waitFor();
+  ok('Navigate the language buttons with the keyboard');
   await page.setViewportSize({ width: 1024, height: 660 });
   await checkLayout('compact');
   await page.setViewportSize({ width: 1440, height: 900 });
-  ok('Compact viewport keeps language and lesson controls on screen');
+  ok('Compact viewport keeps language and file controls on screen');
   await theme('Default Light Modern', 'vscode-light');
   await theme('Default High Contrast', 'vscode-high-contrast');
   await theme('Default High Contrast Light', 'vscode-high-contrast-light');
@@ -164,29 +154,18 @@ async function expectSuccess() {
   await expectOutput('Программа выполнена.');
   await expectOutput('Enter — закрыть результат.');
 }
-async function openLesson() {
-  const lessonDir = mode !== 'empty-lesson' ? work
+async function openDraft() {
+  const folder = mode !== 'empty-draft' ? work
     : distribution === 'portable' ? join(dirname(exe), 'data', 'Projects')
     : join(run, 'home', 'Documents', 'Xynapse Light');
-  const target = join(lessonDir, 'hello.py');
-  await home.locator('[data-lesson="py-hello"]').click();
-  if (mode === 'empty-lesson') {
-    // Only accept the IDE's offer to create a lesson in the isolated profile.
-    const dialog = page.locator('.monaco-dialog-box:visible');
-    await dialog.waitFor();
-    assert.ok((await dialog.innerText()).toLowerCase().includes(lessonDir.toLowerCase()),
-      'Refusing to create a lesson outside the disposable profile');
-    await snap('choose-folder');
-    await dialog.getByRole('button', { name: /Создать/i }).first().click();
-  }
-  await focusCode('hello.py');
-  const source = fs.readFileSync(target, 'utf8');
-  assert.match(source, /космос/);
-  ok('Open the first Python lesson as a local UTF-8 file');
+  const target = join(folder, 'main.py');
+  await home.locator('[data-language="python"]').click();
+  await focusCode('Черновик');
+  assert.ok(!fs.existsSync(target));
+  await page.keyboard.insertText('print("Привет, космос!")');
+  ok('Create a blank Python draft and type a program');
   if (defaults === 'factory') {
-    const play = page.locator('.part.editor .editor-actions .action-label.codicon-play:visible');
-    await play.waitFor();
-    assert.match(await play.getAttribute('aria-label') || '', /Запустить программу/);
+    const play = page.locator('.editor-actions .action-label[aria-label*="Запустить программу"]:visible').first();
     await play.hover();
     await snap('run-button');
     await play.click();
@@ -196,27 +175,26 @@ async function openLesson() {
   }
   await expectSuccess();
   await snap('python');
-  const action = defaults === 'factory' ? 'the editor Run button' : 'Ctrl+F5';
-  ok('Run a Python lesson with ' + action + ' and read Cyrillic terminal output');
+  assert.match(fs.readFileSync(target, 'utf8'), /Привет, космос!/);
+  ok('Run a Python draft and read Cyrillic terminal output');
   if (mode !== 'full') return;
 
-  // Trigger a syntax hint before saving, fix the problem and run the corrected file.
-  await focusCode('hello.py');
+  await focusCode('main.py');
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText('if True\n    print(1)');
   const error = page.locator('.part.editor .squiggly-error:visible').first();
   await error.waitFor();
   await page.keyboard.press('F8');
-  await page.getByText('Добавь двоеточие в конце строки.', { exact: false }).first().waitFor();
+  await page.getByText('Ожидалось двоеточие.', { exact: false }).first().waitFor();
   await snap('diagnostic');
   await page.keyboard.press('Escape');
-  await focusCode('hello.py');
+  await focusCode('main.py');
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText('print("Проверка", 21 * 2)');
   await error.waitFor({ state: 'hidden' });
-  ok('Explain a missing Python colon in Russian and clear the error after correction');
+  ok('Report a missing Python colon in Russian and clear the error after correction');
   await page.keyboard.press('Control+s');
-  await waitFor(() => fs.readFileSync(target, 'utf8').includes('Проверка'), 'saved lesson changes');
+  await waitFor(() => fs.readFileSync(target, 'utf8').includes('Проверка'), 'saved program changes');
   await runEditor('Проверка 42');
   await expectSuccess();
   ok('Edit, save and rerun the student file');
@@ -224,22 +202,20 @@ async function openLesson() {
   await page.keyboard.press('Enter');
   await terminal().waitFor({ state: 'hidden' });
   ok('Enter closes a completed result');
-  await focusCode('hello.py');
+  await focusCode('main.py');
   await page.keyboard.press('Control+Alt+h');
   home = await findHome();
   await home.locator('[data-action="resume"]').click();
-  await focusCode('hello.py');
-  await page.keyboard.press('Control+Alt+h');
-  home = await findHome();
-  await home.locator('[data-lesson="py-hello"]').click();
-  await focusCode('hello-2.py');
-  assert.equal(fs.readFileSync(join(work, 'hello-2.py'), 'utf8'), source);
+  await focusCode('main.py');
   assert.match(fs.readFileSync(target, 'utf8'), /Проверка/);
-  ok('Resume an edited lesson and reopen a fresh copy without overwriting student work');
+  ok('Resume an edited program from the start page');
 }
 async function openFile(filename, source) {
   assert.equal(basename(filename), filename);
   fs.writeFileSync(join(work, filename), source, { flag: 'wx' });
+  if (!await page.locator('.explorer-folders-view:visible').count()) {
+    await page.keyboard.press('Control+Shift+e');
+  }
   const file = page.locator('.explorer-folders-view').getByText(filename, { exact: true }).first();
   await file.dblclick();
   await focusCode(filename);
@@ -292,9 +268,8 @@ async function languages() {
     await page.keyboard.press('Control+Alt+h');
     home = await findHome();
     await home.locator('button[data-language="cpp"]').click();
-    await home.locator('button[data-lesson="cpp-capsules"]').click();
-    await focusCode('capsules.cpp');
-    assert.match(fs.readFileSync(join(work, 'capsules.cpp'), 'utf8'), /std::cin/);
+    await focusCode('Черновик');
+    await page.keyboard.insertText(require('./fixtures').find(row => row.id === 'cpp-capsules').source);
     await runEditor('Сколько пассажиров?', 110000);
     await terminal().click();
     await page.keyboard.press('7');
@@ -303,7 +278,7 @@ async function languages() {
     await expectSuccess();
     await snap('cpp');
     assert.ok(!fs.readdirSync(work).some((file) => /\.(exe|o|obj)$/i.test(file)));
-    ok('Reopen lessons, compile C++ in a Unicode path and read input without an external compiler');
+    ok('Select C++ from Start, compile in a Unicode path and read input without an external compiler');
 
     await openFile('пример.cpp', 'int main(){return 0;}\n');
     await page.keyboard.press('Shift+Alt+f');
@@ -330,6 +305,11 @@ async function restricted() {
   assert.ok(!fs.existsSync(join(work, probe)), 'Ctrl+F5 ran code in an untrusted folder');
   assert.ok(!(await terminal().isVisible()), 'Ctrl+F5 opened a terminal in an untrusted folder');
   ok('Restricted Mode blocks Ctrl+F5 in an untrusted folder');
+  await page.keyboard.press('Escape');
+  await page.locator('.part.statusbar .statusbar-item:visible').filter({ hasText: 'Терминал' }).first().click();
+  await page.getByText('Терминал доступен только в доверенном локальном окне.').first().waitFor();
+  assert.ok(!(await terminal().isVisible()));
+  ok('The classroom command prompt stays closed in a restricted workspace');
   await page.keyboard.press('Escape');
 }
 function checkLogs() {
@@ -367,7 +347,7 @@ async function main() {
     await restricted();
   } else {
     await checkHome();
-    if (mode !== 'empty') await openLesson();
+    if (mode !== 'empty') await openDraft();
     if (mode === 'full') await languages();
   }
   await page.locator('.part.editor .tab.active:visible').first().click();

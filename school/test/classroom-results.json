@@ -1,0 +1,776 @@
+[
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "direct-file",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Open an external Python file directly with a fresh profile and normal workspace trust",
+      "Opening a program alone never starts it or asks for permission",
+      "Click 1 runs the original Cyrillic filename and prints 1 without a prompt",
+      "Click 2 runs the original Cyrillic filename and prints 1 without a prompt",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "direct-sibling",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "In a new window Ctrl+F5 saves and runs edits to main.py without a prompt",
+      "After closing a file, a new Python draft runs as main.py and keeps the original intact",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "dirty-exit",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the actual window with a modified untitled buffer",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "edges",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Open the native language picker with Enter and leave it with Escape",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Switch a clean Python tab to C++ and compile with Ctrl+F5",
+      "Create a C++ draft with Ctrl+N, switch it to Python and type at 640×600",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Ctrl+S saves main-2.py beside main.py without overwriting it",
+      "Switch a clean C++ draft back to Python and run with Ctrl+F5",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Close the last tab and create a fresh editable file with Ctrl+N",
+      "Escape cancels Open and Save As without losing edits or creating a file",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 3 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "After closing the more recent Python file in the background, the language picker selects the remaining tab",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "factory",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the untouched Python tab without any save prompt",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "factory",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the untouched Python tab without any save prompt",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "full",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "Start page fits 900×600 (compact-dark)",
+      "Start page fits 900×600 (compact-light)",
+      "Start page fits 1366×800 (light)",
+      "The first Python click closes Start and opens one empty editor",
+      "Native editor actions are visible, labelled in Russian and reachable with the mouse",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Type, save and run Python from the native editor toolbar",
+      "Switch away from unsaved JavaScript and recover the edits before the first save",
+      "Run javascript without a file prompt using Ctrl+F5",
+      "Run typescript without a file prompt using the native toolbar",
+      "Run cpp without a file prompt using the native toolbar",
+      "Run sql without a file prompt using the native toolbar",
+      "Save an HTML page without launching an external browser",
+      "Exactly 6 saved file tab(s) remain, with no dirty duplicates",
+      "Switching tabs or selecting a language restores the saved contents",
+      "Save As creates a named copy and leaves the original intact",
+      "New keeps the language and a blank draft runs without a save prompt",
+      "Open a Cyrillic file and stop the process, including its Python child",
+      "Ctrl+Alt+H opens Start and Resume returns to the last file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "interrupt",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "An unsaved draft reaches local backup without creating a project file"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "last-tab",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Cancel keeps the same unsaved Python tab and all its text after Ctrl+W",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Save from the last tab returns to Start in the same window and Resume restores the program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Closing one of two languages leaves the other editor active without Start",
+      "Closing a saved file with Ctrl+W returns to Start",
+      "Closing an untouched draft returns to Start without a prompt or a new file",
+      "Discard closes only the temporary JavaScript draft and preserves the saved Python program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "The window stays alive after closing Start and the previous file is still accessible",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "last-tab-relaunch",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "A normal window exit and restart restore only the saved Python file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "library",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "The prompt starts beside main.py and imports the same installed wheel",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "protected-policy",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "An explicit restriction on empty windows is respected",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "recover",
+    "graphics": "system",
+    "passed": [
+      "Window restart restores the exact unsaved Python buffer before any action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "recover-after-interrupt",
+    "graphics": "system",
+    "passed": [
+      "Restart after an abrupt process exit restores the exact unsaved Python buffer before any action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "relaunch",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "A second launch restores the last program without opening an extra draft",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "run-menu",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Run menu launches, reveals the hidden result, stops, and keeps Run as the main action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "session",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Debug saves the draft and pauses before line one without any setup",
+      "F6 advances one line and F7 reveals the current value on request",
+      "Enter reaches input(), typed input reaches Python and Continue runs to the end",
+      "Interactive Python retains a variable across separate commands",
+      "Restart clears console state, an error leaves it usable and Shift+F5 stops it",
+      "Ctrl+C stops a fresh debug session and leaves the saved Python file unchanged",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "terminal",
+    "graphics": "system",
+    "passed": [
+      "Start opens a shell on demand and remains visible when it exits",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "The status bar opens a command prompt with Python and C++ in an empty project directory",
+      "Run menu returns to the same shell while a Python program waits for input",
+      "Stopping a program preserves the shell and Ctrl+Backquote focuses it",
+      "Exit and a fresh shortcut open a new shell without editing the saved program",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "zoom",
+    "graphics": "system",
+    "passed": [
+      "Ctrl+wheel changes the whole window over the Start webview and can be reversed",
+      "Ordinary wheel leaves the scale alone and Ctrl+wheel over code keeps text zoom independent",
+      "Russian button labels, tooltip, mouse, keyboard and reset work independently of UI zoom",
+      "At 640px all three buttons work and the enlarged Python program still saves and runs",
+      "Built-in Python, HTML and TypeScript labels resolve in Russian",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "After background scans the command palette shows the localized JSON command without an English subtitle",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "zoom-relaunch",
+    "graphics": "system",
+    "passed": [
+      "Editor text zoom persists and can be reset after a restart",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "direct-file",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Open an external Python file directly with a fresh profile and normal workspace trust",
+      "Opening a program alone never starts it or asks for permission",
+      "Click 1 runs the original Cyrillic filename and prints 1 without a prompt",
+      "Click 2 runs the original Cyrillic filename and prints 1 without a prompt",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "direct-sibling",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "In a new window Ctrl+F5 saves and runs edits to main.py without a prompt",
+      "After closing a file, a new Python draft runs as main.py and keeps the original intact",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "dirty-exit",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Close the actual window with a modified untitled buffer",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "edges",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Open the native language picker with Enter and leave it with Escape",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Switch a clean Python tab to C++ and compile with Ctrl+F5",
+      "Create a C++ draft with Ctrl+N, switch it to Python and type at 640×600",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Ctrl+S saves main-2.py beside main.py without overwriting it",
+      "Switch a clean C++ draft back to Python and run with Ctrl+F5",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Close the last tab and create a fresh editable file with Ctrl+N",
+      "Escape cancels Open and Save As without losing edits or creating a file",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 3 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 2 saved file tab(s) remain, with no dirty duplicates",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "After closing the more recent Python file in the background, the language picker selects the remaining tab",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "full",
+    "graphics": "software",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "Start page fits 900×600 (compact-dark)",
+      "Start page fits 900×600 (compact-light)",
+      "Start page fits 1366×800 (light)",
+      "The first Python click closes Start and opens one empty editor",
+      "Native editor actions are visible, labelled in Russian and reachable with the mouse",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Type, save and run Python from the native editor toolbar",
+      "Switch away from unsaved JavaScript and recover the edits before the first save",
+      "Run javascript without a file prompt using Ctrl+F5",
+      "Run typescript without a file prompt using the native toolbar",
+      "Run cpp without a file prompt using the native toolbar",
+      "Run sql without a file prompt using the native toolbar",
+      "Save an HTML page without launching an external browser",
+      "Exactly 6 saved file tab(s) remain, with no dirty duplicates",
+      "Switching tabs or selecting a language restores the saved contents",
+      "Save As creates a named copy and leaves the original intact",
+      "New keeps the language and a blank draft runs without a save prompt",
+      "Open a Cyrillic file and stop the process, including its Python child",
+      "Ctrl+Alt+H opens Start and Resume returns to the last file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "last-tab",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Cancel keeps the same unsaved Python tab and all its text after Ctrl+W",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Save from the last tab returns to Start in the same window and Resume restores the program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Closing one of two languages leaves the other editor active without Start",
+      "Closing a saved file with Ctrl+W returns to Start",
+      "Closing an untouched draft returns to Start without a prompt or a new file",
+      "Discard closes only the temporary JavaScript draft and preserves the saved Python program",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "The window stays alive after closing Start and the previous file is still accessible",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "last-tab-relaunch",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "A normal window exit and restart restore only the saved Python file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "library",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "The prompt starts beside main.py and imports the same installed wheel",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "protected-zone",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "A Windows zone marker keeps a standalone file restricted",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "recover",
+    "graphics": "system",
+    "passed": [
+      "Window restart restores the exact unsaved Python buffer before any action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "relaunch",
+    "graphics": "system",
+    "passed": [
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "A second launch restores the last program without opening an extra draft",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "session",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Debug saves the draft and pauses before line one without any setup",
+      "F6 advances one line and F7 reveals the current value on request",
+      "Enter reaches input(), typed input reaches Python and Continue runs to the end",
+      "Interactive Python retains a variable across separate commands",
+      "Restart clears console state, an error leaves it usable and Shift+F5 stops it",
+      "Ctrl+C stops a fresh debug session and leaves the saved Python file unchanged",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "terminal",
+    "graphics": "system",
+    "passed": [
+      "Start opens a shell on demand and remains visible when it exits",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "The status bar opens a command prompt with Python and C++ in an empty project directory",
+      "Run menu returns to the same shell while a Python program waits for input",
+      "Stopping a program preserves the shell and Ctrl+Backquote focuses it",
+      "Exit and a fresh shortcut open a new shell without editing the saved program",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "zoom",
+    "graphics": "system",
+    "passed": [
+      "Ctrl+wheel changes the whole window over the Start webview and can be reversed",
+      "Ordinary wheel leaves the scale alone and Ctrl+wheel over code keeps text zoom independent",
+      "Russian button labels, tooltip, mouse, keyboard and reset work independently of UI zoom",
+      "At 640px all three buttons work and the enlarged Python program still saves and runs",
+      "Built-in Python, HTML and TypeScript labels resolve in Russian",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "After background scans the command palette shows the localized JSON command without an English subtitle",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable profile",
+    "mode": "zoom-relaunch",
+    "graphics": "system",
+    "passed": [
+      "Editor text zoom persists and can be reset after a restart",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable zip",
+    "mode": "full",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "Start page fits 900×600 (compact-dark)",
+      "Start page fits 900×600 (compact-light)",
+      "Start page fits 1366×800 (light)",
+      "The first Python click closes Start and opens one empty editor",
+      "Native editor actions are visible, labelled in Russian and reachable with the mouse",
+      "Exactly 1 saved file tab(s) remain, with no dirty duplicates",
+      "Type, save and run Python from the native editor toolbar",
+      "Switch away from unsaved JavaScript and recover the edits before the first save",
+      "Run javascript without a file prompt using Ctrl+F5",
+      "Run typescript without a file prompt using the native toolbar",
+      "Run cpp without a file prompt using the native toolbar",
+      "Run sql without a file prompt using the native toolbar",
+      "Save an HTML page without launching an external browser",
+      "Exactly 6 saved file tab(s) remain, with no dirty duplicates",
+      "Switching tabs or selecting a language restores the saved contents",
+      "Save As creates a named copy and leaves the original intact",
+      "New keeps the language and a blank draft runs without a save prompt",
+      "Open a Cyrillic file and stop the process, including its Python child",
+      "Ctrl+Alt+H opens Start and Resume returns to the last file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable zip",
+    "mode": "interrupt",
+    "graphics": "software",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "An unsaved draft reaches local backup without creating a project file"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable zip",
+    "mode": "library",
+    "graphics": "software",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "The prompt starts beside main.py and imports the same installed wheel",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "simple",
+    "version": "1.108.10",
+    "distribution": "portable zip",
+    "mode": "recover-after-interrupt",
+    "graphics": "software",
+    "passed": [
+      "Restart after an abrupt process exit restores the exact unsaved Python buffer before any action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "suite": "ui",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "empty-draft",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "School home opens without an account or provider",
+      "The original activity bar and six language buttons are visible, with tooltips and no exercises",
+      "Factory profile opens the original start screen",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Create a blank Python draft and type a program",
+      "Run a Python draft and read Cyrillic terminal output",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ]
+  },
+  {
+    "suite": "ui",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "full",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "School home opens without an account or provider",
+      "The original activity bar and six language buttons are visible, with tooltips and no exercises",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Navigate the language buttons with the keyboard",
+      "Compact viewport keeps language and file controls on screen",
+      "School home with theme Default Light Modern",
+      "School home with theme Default High Contrast",
+      "School home with theme Default High Contrast Light",
+      "School home with theme Xynapse Orbit",
+      "Create a blank Python draft and type a program",
+      "Run a Python draft and read Cyrillic terminal output",
+      "Report a missing Python colon in Russian and clear the error after correction",
+      "Edit, save and rerun the student file",
+      "Enter closes a completed result",
+      "Resume an edited program from the start page",
+      "Python imports a sibling module and reads interactive input in a Unicode path",
+      "JavaScript runs without an external Node on PATH",
+      "TypeScript runs with a type annotation",
+      "SQLite executes multiple statements and prints a result",
+      "Shift+F5 stops the running student program as well as closing its terminal",
+      "Select C++ from Start, compile in a Unicode path and read input without an external compiler",
+      "Format C++ locally with Shift+Alt+F",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ]
+  },
+  {
+    "suite": "ui",
+    "version": "1.108.10",
+    "distribution": "desktop",
+    "mode": "restricted",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Restricted Mode blocks Ctrl+F5 in an untrusted folder",
+      "The classroom command prompt stays closed in a restricted workspace",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ]
+  }
+]

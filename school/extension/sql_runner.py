@@ -1,9 +1,15 @@
 """Run a saved school SQL script on a fresh in-memory SQLite database."""
 
+import re
 import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+
+
+# A query starts after leading whitespace and comments, including comments
+# following the preceding statement on the same line.
+_PREFIX = re.compile(r"(?:\s+|--[^\n]*|/\*.*?\*/)*", re.DOTALL)
 
 
 def statements(source):
@@ -15,12 +21,12 @@ def statements(source):
             continue
         chunk = source[start:end]
         if sqlite3.complete_statement(chunk):
-            yield line + chunk[:len(chunk) - len(chunk.lstrip())].count("\n"), chunk
+            yield line + _PREFIX.match(chunk).group().count("\n"), chunk
             start = end
             line += chunk.count("\n")
     tail = source[start:]
     if tail.strip():
-        yield line + tail[:len(tail) - len(tail.lstrip())].count("\n"), tail
+        yield line + _PREFIX.match(tail).group().count("\n"), tail
 
 
 def authorize(action, arg1, arg2, database, trigger):
@@ -59,19 +65,28 @@ def explain(error):
         if raw.startswith(reason):
             return message + raw[len(reason):]
     if raw == "not authorized":
-        return "В учебной базе отключена работа с другими файлами баз данных."
+        return "Работа с другими файлами баз данных отключена."
     if raw == "incomplete input":
         return "Запрос не закончен."
-    if raw.endswith(": syntax error"):
-        return "Проверьте синтаксис. " + raw
+    if raw.startswith("near ") and raw.endswith(": syntax error"):
+        return "Синтаксическая ошибка возле " + raw[5:-len(": syntax error")] + "."
     return raw
 
 
 def main(script):
     try:
         source = Path(script).read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeError):
-        print("Не удалось прочитать SQL. Проверьте файл и сохраните его в UTF-8.", file=sys.stderr)
+    except UnicodeError:
+        print("Неверная кодировка SQL-файла. Ожидалась UTF-8.", file=sys.stderr)
+        return 1
+    except OSError:
+        print("Не удалось прочитать SQL-файл.", file=sys.stderr)
+        return 1
+    # complete_statement raises ValueError on NUL, before SQLite can report it.
+    nul = source.find("\0")
+    if nul >= 0:
+        line = source.count("\n", 0, nul) + 1
+        print(f"Ошибка SQL в строке {line}. Недопустимый нулевой символ.", file=sys.stderr)
         return 1
     print("SQLite · база создаётся заново при каждом запуске.\n")
     line = 1

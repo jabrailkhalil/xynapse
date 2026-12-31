@@ -64,7 +64,7 @@ p, h1 { margin: 0; }
 .page {
   width: min(920px, 100%);
   margin: 0 auto;
-  padding: clamp(18px, 4.5vh, 60px) clamp(14px, 5vw, 48px) 28px;
+  padding: clamp(18px, 14vh, 150px) clamp(14px, 5vw, 48px) 28px;
 }
 
 header, nav, .brand {
@@ -105,8 +105,7 @@ header {
 }
 
 nav { font-size: 13px; font-weight: 500; }
-nav button:hover, button.help:hover { color: var(--fg); }
-button.help { padding: .55em; font-size: 16px; }
+nav button:hover { color: var(--fg); }
 .hero {
   position: relative;
   display: flex;
@@ -150,7 +149,7 @@ h1 {
   border-radius: 10px;
 }
 
-.language[aria-selected="true"] {
+.language:is(:hover, :focus-visible) {
   color: var(--accent);
   background: var(--tint);
   border-color: var(--accent);
@@ -177,75 +176,10 @@ h1 {
 .language[data-language="html"] .badge { background: #ffc0a5; color: #54200b; }
 .badge .icon { width: 16px; height: 16px; }
 
-.lessons {
-  margin-top: clamp(14px, 3.5vh, 32px);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.lesson {
-  width: 100%;
-  justify-content: flex-start;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  padding: clamp(13px, 2.7vh, 24px) clamp(12px, 2.65vw, 26px);
-  gap: clamp(12px, 2.5vw, 24px);
-}
-
-.number {
-  font: 500 14px/1 var(--mono);
-  color: var(--body);
-  letter-spacing: -.025em;
-}
-
-.lesson-body { display: grid; min-width: 0; gap: 3px; flex: 1; }
-.lesson strong { font-weight: 600; font-size: 16px; }
-.description { color: var(--body); }
-
-.launch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--body);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.launch .icon { width: 18px; height: 18px; }
-.lesson:is(:hover, :focus-visible) {
-  background: var(--tint);
-  border-color: var(--accent);
-}
-.lesson:is(:hover, :focus-visible) :is(.launch, .number) { color: var(--accent); }
-
-.hint {
-  font-size: 13px;
-  line-height: 1.7;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: clamp(16px, 3.5vh, 28px);
-  color: var(--body);
-}
-
-.hint .icon { color: var(--accent); margin-top: 3px; }
-.hint b { color: var(--fg); }
-kbd {
-  color: var(--fg);
-  border-radius: 5px;
-  border: 1px solid var(--line);
-  font: 12px/1.2 var(--mono);
-  background: var(--soft);
-  padding: 1px 5px;
-  white-space: nowrap;
-}
-
 @media (max-width: 780px) {
   .page { padding-inline: clamp(14px, 3.2vw, 24px); }
   nav button { padding-inline: 5px; }
   .language { padding-inline: 8px; }
-  .launch span { display: none; }
 }
 
 @media (max-width: 760px) {
@@ -267,18 +201,12 @@ kbd {
   nav button { font-size: 12px; }
   nav .icon { display: none; }
   .language { flex-basis: 42%; padding: 8px 5px; }
-  .lesson { align-items: flex-start; }
-  .lesson strong { font-size: 15px; }
-  .launch, .number { padding-top: 3px; }
-  .description { font-size: 13px; }
 }
 
 @media (max-width: 350px) {
   .language { font-size: 13px; }
   .badge { display: none; }
-  .launch { display: none; }
   .brand { font-size: 17px; }
-  .lesson { padding-inline: 10px; }
   nav { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
   nav button { background: var(--soft); }
   nav button:first-child { margin-left: 0; }
@@ -288,13 +216,9 @@ kbd {
 @media (max-height: 610px) {
   .page { padding-block-start: 10px; }
   .hero { padding-block: 17px; }
-  .hint { margin-top: 12px; }
-  .lesson { padding-block: 10px; }
-  .lessons { gap: 7px; }
 }
 
 @media (forced-colors: active) {
-  .language[aria-selected="true"] { border: 2px solid Highlight; text-decoration: underline; }
+  .language:is(:hover, :focus-visible) { border: 2px solid Highlight; text-decoration: underline; }
   button:focus-visible { outline-color: Highlight; }
-  .launch { color: ButtonText; }
 }

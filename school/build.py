@@ -9,22 +9,25 @@ from urllib.request import urlretrieve
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from toolchain import install_cpp
+from light_modules import keep_file
+from python_runtime import prepare
+from edition import apply, previous
 from workbench import APP_ID, configure, read
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 TMP = ROOT / "tmp"
-STAGE = TMP / "light"
+STAGE = TMP / "next"
 VERSION = read(HERE / "package.json")["version"]
 OUT = ROOT / "out" / f"Xynapse-Light-{VERSION}"
-BASE = f"Xynapse-portable-win32-x64-{VERSION}.zip"
+BASE = "Xynapse-portable-win32-x64-1.108.1.zip"
 PYTHON = "python-3.14.11-embed-amd64.zip"
 LLVM = "llvm-mingw-20261215-ucrt-x86_64.zip"
 LOC = "https://raw.githubusercontent.com/microsoft/vscode-loc/1f1da543fbfa92484caffb835b13294d66878457/"
 PORTABLE = f"Xynapse-Light-portable-win32-x64-{VERSION}.zip"
 SETUP = f"XynapseLightSetup-x64-{VERSION}.exe"
 INPUTS = {
-    BASE: (f"https://github.com/jabrailkhalil/xynapse/releases/download/v{VERSION}/{BASE}",
+    BASE: (f"https://github.com/jabrailkhalil/xynapse/releases/download/v1.108.1/{BASE}",
            "4ce87ade3799a22f63f04dcef0aecebbb9c43e39c04b975c87de7bd19c05082f"),
     PYTHON: (f"https://www.python.org/ftp/python/3.14.11/{PYTHON}",
              "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"),
@@ -71,7 +74,7 @@ def stage(base):
     print("Unpacking verified base without the full-edition plugin", flush=True)
     with ZipFile(inputs[BASE]) as z:
         for info in z.infolist():
-            if not info.filename.startswith(("resources/app/extensions/xynapse-assistant/", "data/")):
+            if not info.is_dir() and keep_file(info.filename) and not info.filename.startswith("data/"):
                 z.extract(info, STAGE)
     configure(app, inputs["ru.json"])
     for suffix in ["", ".cmd"]:
@@ -99,7 +102,9 @@ def stage(base):
     extras(app, inputs)
     shutil.copyfile(inputs["ru-license.md"], app / "school/Localization-LICENSE.md")
     shutil.copyfile(HERE / "NOTICE", STAGE / "NOTICE")
-    install_lessons()
+    prepare(STAGE)
+    install_editor()
+    apply(STAGE, VERSION)
     for js in (app / "out/main.js", app / "out/vs/workbench/workbench.desktop.main.js"):
         subprocess.run(["node", "--check", js], check=True)
     print(f"Ready at {exe}", flush=True)
@@ -117,15 +122,15 @@ def extras(app, inputs):
         (notices / "libffi-LICENSE.txt").write_bytes(z.read(Path(LLVM).stem + "/python/share/libffi/LICENSE.txt"))
 
 
-def install_lessons():
+def install_editor():
     target = STAGE / "resources/app/extensions/xynapse-school"
     target.mkdir(parents=True, exist_ok=True)
     for file in sorted((HERE / "extension").iterdir()):
-        if not file.is_file() or file.suffix not in {".js", ".css", ".py", ".code-snippets", ".json"}:
+        if not file.is_file() or file.suffix not in {".js", ".css", ".py", ".json"}:
             continue
         if file.suffix == ".js":
             subprocess.run(["node", "--check", file], check=True)
-        if file.suffix in {".json", ".code-snippets"}:
+        if file.suffix == ".json":
             read(file)
         shutil.copyfile(file, target / file.name)
     shutil.copyfile(HERE / "guide.html", STAGE / "Guide.html")
@@ -154,12 +159,21 @@ def installer():
 
 
 def package():
+    if f"Версия {VERSION}<" not in (HERE / "guide.html").read_text("utf-8"):
+        raise ValueError("Update the version in the classroom guide before packaging.")
+    if (STAGE / "Guide.html").read_bytes() != (HERE / "guide.html").read_bytes():
+        raise ValueError("Refresh the classroom guide in the stage before packaging.")
     if (STAGE / "data").exists() or (STAGE / "resources/app/extensions/xynapse-assistant").exists():
         raise ValueError("Dirty staging area")
+    school = STAGE / "resources/app/extensions/xynapse-school"
+    if any((school / old).exists() for old in ("lessons.js", "helpers.js")) or any(school.glob("*.code-snippets")):
+        raise ValueError("Outdated school module. Start from a clean stage.")
+    if read(school / "package.json")["version"] != VERSION or read(STAGE / "resources/app/product.json")["version"] != VERSION:
+        raise ValueError("Staged build has a different version.")
     OUT.mkdir(exist_ok=True, parents=True)
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda job: job(), (portable, installer)))
-    shutil.copyfile(HERE / "guide.html", OUT / "Guide.html")
+    shutil.copyfile(STAGE / "Guide.html", OUT / "Guide.html")
     checks = "".join(f"{digest(OUT / name)}  {name}\n" for name in [SETUP, PORTABLE, "Guide.html"])
     (OUT / "SHA256SUMS.txt").write_text(checks, encoding="utf-8", newline="\n")
     print(checks)
@@ -168,11 +182,19 @@ def package():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, help="Local copy of the exact official portable ZIP")
-    parser.add_argument("--mode", choices=["all", "stage", "package", "lessons"], default="all")
+    parser.add_argument("--light", type=Path, help="Verified Light 1.108.1 portable ZIP in place of the full base")
+    parser.add_argument("--refresh", action="store_true", help="Refresh only the UI on an existing developer stage")
+    parser.add_argument("--mode", choices=["all", "stage", "package", "editor"], default="all")
     args = parser.parse_args()
-    if args.mode in ("all", "stage"):
+    if args.light and args.mode in ("all", "stage"):
+        previous(args.light, STAGE, args.refresh)
+        shutil.copyfile(HERE / "NOTICE", STAGE / "NOTICE")
+        prepare(STAGE)
+        install_editor()
+        apply(STAGE, VERSION)
+    elif args.mode in ("all", "stage"):
         stage(args.base)
-    if args.mode == "lessons":
-        install_lessons()
+    if args.mode == "editor":
+        install_editor()
     if args.mode in ("all", "package"):
         package()

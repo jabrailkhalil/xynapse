@@ -2,13 +2,13 @@
 
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
-const os = require('node:os');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
-const { renderHome } = require('./home');
-const lessons = require('./lessons');
-const { runFile, stop } = require('./runner');
+const { renderHome, languages } = require('./home');
+const { runFile, stop, showOutput } = require('./runner');
 const { diagnostics } = require('./diagnostics');
+const { tools, packages } = require('./runtime');
+const { createDocuments } = require('./documents');
 const { window, workspace, commands, Uri } = vscode;
 
 function safe(action) {
@@ -23,169 +23,220 @@ function safe(action) {
   };
 }
 
-async function newFile(folder, lesson) {
-  const { name, ext } = path.parse(lesson.filename);
-  for (let index = 1; index <= 1000; index++) {
-    const file = path.join(folder, name + (index === 1 ? '' : '-' + index) + ext);
-    try {
-      await fs.writeFile(file, lesson.source, { encoding: 'utf8', flag: 'wx' });
-      return Uri.file(file);
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-  }
-  throw new Error('В этой папке уже много копий урока. Выберите другую папку.');
-}
-
-async function reveal(uri) {
-  const doc = await workspace.openTextDocument(uri);
-  await window.showTextDocument(doc, { preview: false });
-}
-
 function activate(context) {
+  const docs = createDocuments(vscode, context);
+  let selected = 'python';
+  let busy = false;
   let home;
-  let lessonFolder;
-  let opening = false;
+  let disposed = false;
+  let restoreTimer;
+  let pendingStart = false;
   const portable = process.env.VSCODE_PORTABLE;
   const local = uri => uri?.scheme === 'file' && !uri.authority;
   // A file outside an open folder is remembered per profile. Portable paths
   // under data/ are stored relative to that folder so a drive letter may change.
   const history = workspace.workspaceFolders?.length ? context.workspaceState : context.globalState;
-  function remember(editor) {
-    const uri = editor?.document.uri;
+  function remember(doc) {
+    const uri = doc?.uri;
     if (!local(uri) || !/\.(py|[mc]?js|ts|sql|html?|css|cpp|cc|cxx)$/i.test(uri.fsPath)) return;
     const relative = portable && path.relative(portable, uri.fsPath);
     const value = relative && !relative.startsWith('..') && !path.isAbsolute(relative)
       ? { relative } : { absolute: uri.fsPath };
-    void history.update('lastLesson', value);
+    void history.update('lastFile', value);
   }
 
-  async function folder() {
-    const folders = workspace.workspaceFolders;
-    if (folders?.length) {
-      const item = folders.length === 1 ? folders[0] : await window.showWorkspaceFolderPick();
-      if (!item) return;
-      if (!local(item.uri)) throw new Error('Выберите локальную папку для уроков.');
-      return item.uri.fsPath;
-    }
-    if (!lessonFolder) {
-      const suggested = portable ? path.join(portable, 'Projects')
-        : path.join(os.homedir(), 'Documents', 'Xynapse Light');
-      const choose = 'Выбрать папку…';
-      const create = 'Создать';
-      const answer = await window.showInformationMessage('Где сохранить урок?', {
-        modal: true, detail: 'Можно создать рабочую папку по адресу ' + suggested +
-          ' или выбрать свою. Ваши предыдущие решения сохранятся.'
-      }, create, choose);
-      if (answer === create) lessonFolder = suggested;
-      if (answer === choose) {
-        const picked = await window.showOpenDialog({
-          canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
-          openLabel: 'Сохранить здесь'
-        });
-        if (local(picked?.[0])) lessonFolder = picked[0].fsPath;
-      }
-    }
-    if (lessonFolder) await fs.mkdir(lessonFolder, { recursive: true });
-    return lessonFolder;
+  async function create(language) {
+    if (!languages.some(([id]) => id === language)) return;
+    if (await docs.newFile(language)) home?.dispose();
   }
 
-  async function openLesson(id) {
-    if (opening) return;
-    const lesson = lessons.find(entry => entry.id === id);
-    if (!lesson) return;
-    opening = true;
+  async function open() {
+    if (await docs.open()) home?.dispose();
+  }
+
+  async function resume() {
+    const last = history.get('lastFile', history.get('lastLesson'));
+    const file = last?.relative && portable ? path.resolve(portable, last.relative) : last?.absolute;
+    if (!file) return open();
     try {
-      if (!workspace.isTrusted) {
-        const doc = await workspace.openTextDocument({ language: lesson.language, content: lesson.source });
-        await window.showTextDocument(doc, { preview: false });
-        return;
-      }
-      const root = await folder();
-      if (root) await reveal(await newFile(root, lesson));
-    } catch (error) {
-      lessonFolder = undefined;
-      throw error;
-    } finally {
-      opening = false;
+      await fs.access(file);
+    } catch {
+      return window.showInformationMessage('Файл перемещён или удалён. Нажмите «Открыть файл».');
     }
+    const doc = await workspace.openTextDocument(Uri.file(file));
+    await window.showTextDocument(doc, { preview: false });
+    home?.dispose();
   }
 
-  const help = async () => {
-    const file = path.resolve(vscode.env.appRoot, '..', '..', 'Guide.html');
-    await fs.access(file);
-    if (!await vscode.env.openExternal(Uri.file(file))) {
-      throw new Error('Откройте Guide.html из папки Xynapse Light в браузере.');
-    }
-  };
-
-  const onMessage = safe(async message => {
+  const onMessage = safe(exclusive(async message => {
     switch (message?.type) {
-      case 'lesson': return openLesson(message.id);
-      case 'open': return commands.executeCommand('workbench.action.files.openFile');
+      case 'new': return create(message.language);
+      case 'open': return open();
       case 'openFolder': return commands.executeCommand('workbench.action.files.openFolder');
-      case 'help': return help();
-      case 'resume': {
-        const last = history.get('lastLesson');
-        const file = last?.relative && portable ? path.resolve(portable, last.relative) : last?.absolute;
-        if (!file) return window.showInformationMessage('Откройте первый урок или свой файл.');
-        try {
-          await fs.access(file);
-        } catch {
-          return window.showInformationMessage('Файл перемещён или удалён. Нажмите «Открыть файл».');
-        }
-        return reveal(Uri.file(file));
-      }
+      case 'resume': return resume();
     }
-  });
+  }));
 
   function showHome() {
+    pendingStart = false;
+    clearTimeout(restoreTimer);
+    if (disposed) return;
     if (home) return home.reveal();
-    const panel = window.createWebviewPanel('xynapseLight.home', 'Уроки', vscode.ViewColumn.Active, {
-      enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [context.extensionUri]
+    const panel = window.createWebviewPanel('xynapseLight.home', 'Начало', vscode.ViewColumn.Active, {
+      enableScripts: true, retainContextWhenHidden: false, localResourceRoots: [context.extensionUri]
     });
     home = panel;
-    panel.webview.onDidReceiveMessage(onMessage);
-    panel.onDidDispose(() => { home = undefined; });
+    panel.webview.onDidReceiveMessage(message => {
+      if (message?.type === 'zoom' && Number.isFinite(message.delta)) {
+        return commands.executeCommand('xynapseLight.homeWheel', message.delta, message.mode);
+      }
+      return onMessage(message);
+    });
+    panel.onDidDispose(() => { if (home === panel) home = undefined; });
     panel.webview.html = renderHome(panel.webview, context.extensionUri, vscode, randomBytes(18).toString('base64'));
   }
 
-  async function run(uri) {
-    const doc = window.activeTextEditor?.document;
-    if (!workspace.isTrusted) {
-      return window.showWarningMessage('Запуск отключён в ограниченном режиме. Откройте доверенную папку.');
+  // Only react to a real file tab closing. Focus changes, switching syntax and
+  // resolving a Save As can all leave the active editor empty for a moment.
+  const hasTabs = () => window.tabGroups.all.some(group => group.tabs.length);
+  function restoreStart() {
+    clearTimeout(restoreTimer);
+    if (!pendingStart || disposed || busy) return;
+    restoreTimer = setTimeout(() => {
+      if (disposed || busy || !pendingStart) return;
+      if (home || hasTabs()) {
+        pendingStart = false;
+        return;
+      }
+      if (window.state.focused) showHome();
+    }, 120);
+  }
+  function tabsChanged(event) {
+    if (event.opened.length) pendingStart = false;
+    if (event.closed.some(({ input }) =>
+      input instanceof vscode.TabInputText && ['file', 'untitled'].includes(input.uri.scheme))) {
+      pendingStart = true;
     }
-    if (doc && (!uri || uri.toString() === doc.uri.toString())) {
-      if ((doc.isDirty || doc.isUntitled) && !await doc.save()) return;
-      uri = doc.isUntitled ? window.activeTextEditor?.document.uri : doc.uri;
+    restoreStart();
+  }
+
+  async function chooseLanguage(id) {
+    if (typeof id !== 'string') {
+      const items = languages.map(([id, label]) => ({ id, label }));
+      id = (await window.showQuickPick(items, { placeHolder: 'Выбрать язык' }))?.id;
     }
+    if (languages.some(([key]) => key === id)) await docs.selectLanguage(id);
+  }
+
+  // Lazy-load the student tools. Starting the editor never spawns a console.
+  let sessions;
+  let installLibrary;
+  function session() {
+    if (!sessions) {
+      sessions = require('./python_session').createPythonSession(vscode, {
+        python: () => tools(vscode.env.appRoot).python,
+        env: () => packages(context)
+      });
+      context.subscriptions.push(sessions);
+    }
+    return sessions;
+  }
+  async function run() {
+    const uri = await docs.prepareRun();
+    if (!uri) return;
+    sessions?.stop();
     await runFile(vscode, uri, context);
+  }
+  async function debug() {
+    if (sessions?.active) return sessions.step();
+    if (docs.trackOf(window.activeTextEditor?.document) !== 'python') return;
+    const uri = await docs.prepareRun();
+    if (!uri || !/\.py$/i.test(uri.fsPath)) return;
+    stop();
+    await session().start('debug', uri);
+  }
+  async function repl() {
+    if (!workspace.isTrusted) throw Error('В ограниченном режиме консоль Python отключена.');
+    stop();
+    sessions?.stop();
+    await session().start('repl', window.activeTextEditor?.document.uri);
+  }
+
+  function sync() {
+    const doc = window.activeTextEditor?.document;
+    const track = docs.trackOf(doc);
+    if (track) selected = track;
+    void commands.executeCommand('setContext', 'xynapseLight.track', track || '');
+    remember(doc);
+  }
+
+  function exclusive(action) {
+    return async (...args) => {
+      if (busy) return;
+      busy = true;
+      try {
+        await commands.executeCommand('setContext', 'xynapseLight.busy', true);
+        await action(...args);
+      } finally {
+        busy = false;
+        sync();
+        restoreStart();
+        await commands.executeCommand('setContext', 'xynapseLight.busy', false);
+      }
+    };
   }
 
   const command = (name, action) => context.subscriptions.push(
     commands.registerCommand('xynapseLight.' + name, safe(action)));
   command('home', showHome);
-  command('help', help);
-  command('lesson', async () => {
-    const item = await window.showQuickPick(lessons.map(lesson => ({
-      label: lesson.title, description: lesson.filename, detail: lesson.description, id: lesson.id
-    })), { placeHolder: 'Выберите пример', matchOnDescription: true });
-    if (item) await openLesson(item.id);
+  let shell;
+  command('terminal', () => {
+    shell ??= require('./terminal').createShell(vscode, context, docs);
+    return shell();
   });
-  command('run', run);
-  command('stop', stop);
+  command('run', exclusive(run));
+  command('stop', () => sessions?.active ? sessions.stop() : stop());
+  command('output', () => sessions?.active ? sessions.showOutput() : showOutput());
+  command('step', exclusive(debug));
+  command('variables', () => sessions?.variables());
+  command('resumeProgram', () => sessions?.resume());
+  command('repl', exclusive(repl));
+  command('restartRepl', () => sessions?.restart());
+  command('packages', () => {
+    installLibrary ??= require('./packages').createInstaller(vscode, context);
+    return installLibrary();
+  });
+  command('new', exclusive(() => create(selected)));
+  command('open', exclusive(open));
+  command('save', exclusive(() => docs.save()));
+  command('saveAs', exclusive(() => docs.saveAs()));
+  command('language', exclusive(chooseLanguage));
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
-  status.text = '$(book) Уроки';
-  status.tooltip = 'Открыть уроки  (Ctrl+Alt+H)';
+  status.text = '$(home) Начало';
+  status.tooltip = 'Создать или открыть файл (Ctrl+Alt+H)';
   status.command = 'xynapseLight.home';
   status.show();
-  context.subscriptions.push(status, window.onDidChangeActiveTextEditor(remember), {
-    dispose: () => { home?.dispose(); stop(); }
-  });
+  const prompt = window.createStatusBarItem('shell', vscode.StatusBarAlignment.Left, 999);
+  prompt.name = 'Терминал';
+  prompt.text = '$(terminal) Терминал';
+  prompt.tooltip = 'Открыть терминал (Ctrl+Ё)';
+  prompt.command = 'xynapseLight.terminal';
+  prompt.show();
+  context.subscriptions.push(prompt);
+  context.subscriptions.push(status, window.onDidChangeActiveTextEditor(sync),
+    workspace.onDidOpenTextDocument(sync), workspace.onDidSaveTextDocument(remember),
+    window.tabGroups.onDidChangeTabs(tabsChanged),
+    window.tabGroups.onDidChangeTabGroups(restoreStart),
+    window.onDidChangeWindowState(state => { if (state.focused) restoreStart(); }),
+    { dispose: () => {
+      disposed = true;
+      clearTimeout(restoreTimer);
+      home?.dispose();
+      stop();
+    } });
   diagnostics(context);
-  remember(window.activeTextEditor);
-  if (!window.tabGroups.all.some(group => group.tabs.length) &&
-      workspace.getConfiguration('xynapseLight').get('showLessons', true)) showHome();
+  sync();
+  if (!hasTabs()) showHome();
 }
 
 module.exports = { activate };

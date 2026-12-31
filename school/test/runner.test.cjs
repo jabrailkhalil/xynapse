@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const scratch = path.resolve(require('node:os').tmpdir());
 const { spawnSync } = require('node:child_process');
 const { runFile, stop } = require('../extension/runner.js');
 
@@ -17,10 +18,10 @@ const runner = path.join(extensionPath, 'school_runner.py');
 const args = ['-I', '-B', '-X', 'utf8', '-u', runner];
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(__dirname, 'runner-урок & (а) %TEMP% ! $-'));
+  const dir = fs.mkdtempSync(path.join(scratch, 'runner-урок & (а) %TEMP% ! $-'));
   t.after(() => {
     stop();
-    assert.equal(path.dirname(dir), __dirname);
+    assert.equal(path.dirname(dir), scratch);
     assert.ok(path.basename(dir).startsWith('runner-урок'));
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -31,9 +32,9 @@ function fixture(t) {
   };
   const exec = (uri, input = '') => {
     const build = /\.(cpp|cc|cxx)$/i.test(uri.fsPath)
-      ? fs.mkdtempSync(path.join(__dirname, 'runner-сборка & ')) : undefined;
+      ? fs.mkdtempSync(path.join(scratch, 'runner-сборка & ')) : undefined;
     if (build) t.after(() => {
-      assert.equal(path.dirname(build), __dirname);
+      assert.equal(path.dirname(build), scratch);
       assert.ok(path.basename(build).startsWith('runner-сборка'));
       fs.rmSync(build, { recursive: true, force: true });
     });
@@ -162,12 +163,75 @@ test('bundled JS, modules, TypeScript, UTF-8 input and a failing script', { skip
   assert.match(bad.stdout, /Код завершения/);
 });
 
+test('Windows opens mixed-case script extensions in the selected language', {
+  skip: process.platform !== 'win32' || !python,
+}, t => {
+  const { put, exec } = fixture(t);
+  for (const [file, program] of [
+    ['Решение.TS', 'const value: number = 42; console.log(value)'],
+    ['Модуль.MjS', 'import { basename } from "node:path"; console.log(basename("a/42"))'],
+    ['Импорт.JS', 'import { basename } from "node:path"; console.log(basename("a/42"))'],
+  ]) {
+    const result = exec(put(file, program));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /42/);
+  }
+});
+
 test('isolated Python loads sibling modules and accepts Cyrillic input', { skip: !python }, t => {
   const { put, exec } = fixture(t);
   put('lesson.py', 'name = "Привет"');
   const result = exec(put('моя программа.py', 'from lesson import name\nprint(name, input())\n'), 'Мир\n');
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Привет Мир/);
+});
+
+test('Python steps keep pasted program input separate and drain output before the next pause', {
+  skip: !python,
+}, async t => {
+  const { createPythonSession } = require('../extension/python_session');
+  let terminal, output = '';
+  const subscribe = () => ({ dispose() {} });
+  const session = createPythonSession({
+    EventEmitter: class { fire(text) { output += text; } dispose() {} },
+    ThemeIcon: class {}, ThemeColor: class {}, TerminalLocation: { Panel: 1 },
+    commands: { executeCommand() {} },
+    workspace: { isTrusted: true, onDidCloseTextDocument: subscribe, onDidChangeTextDocument: subscribe },
+    window: {
+      visibleTextEditors: [], createTextEditorDecorationType: subscribe, onDidChangeVisibleTextEditors: subscribe,
+      createTerminal({ pty }) {
+        terminal = pty;
+        return { show: pty.open, dispose: pty.close };
+      },
+    },
+  }, { python });
+  t.after(() => session.dispose());
+  const { put } = fixture(t);
+  const wait = async text => {
+    const deadline = Date.now() + 8000;
+    while (!output.includes(text) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(output.includes(text), text + ' missing from ' + output.slice(-200));
+  };
+  session.start('debug', put('Шаги.py', [
+    'a = int(input("a? "))', 'b = int(input("b? "))',
+    'print("Я" * 100000 + " Конец")', 'print("Ответ", a + b)',
+  ].join('\n')));
+  await wait('Строка 1');
+  assert.ok(session.step());
+  await wait('a? ');
+  terminal.handleInput('10\r\n32\r\n');
+  await wait('Строка 2');
+  assert.ok(session.step());
+  await wait('Строка 3');
+  assert.ok(session.step());
+  await wait('Строка 4');
+  assert.equal(output.split('Я').length - 1, 100000);
+  assert.match(output.slice(-80), /Конец\r\nСтрока 4$/);
+  assert.ok(session.resume());
+  await wait('Программа выполнена.');
+  assert.match(output, /Ответ 42/);
+  terminal.handleInput('\r');
+  assert.equal(session.active, false);
 });
 
 test('SQLite understands quoted semicolons, triggers and a final query without semicolon', { skip: !python }, t => {
@@ -188,9 +252,29 @@ test('SQLite understands quoted semicolons, triggers and a final query without s
   const bad = exec(put('ошибка.sql', 'SELECT 1;\nSELECT * FROM missing;'));
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /строки 2.*Нет таблицы missing/);
+  const syntax = exec(put('синтаксис.sql', 'SELEC 1;'));
+  assert.notEqual(syntax.status, 0);
+  assert.match(syntax.stderr, /строки 1.*Синтаксическая ошибка возле "SELEC"/);
+  assert.doesNotMatch(syntax.stderr, /Проверь|Подсказка/);
   const attach = exec(put('attach.sql', "ATTACH 'file.db' AS test;"));
   assert.notEqual(attach.status, 0);
   assert.match(attach.stderr, /отключена/);
+});
+
+test('SQL points at the query after comments and handles embedded NUL', { skip: !python }, t => {
+  const { put, exec } = fixture(t);
+  for (const suffix of ['', ';']) {
+    const result = exec(put('Урок.sql', [
+      'SELECT 42; -- Первый ответ', '/* Блок;', '   комментария */', '-- Вторая часть',
+      '  SELECT * FROM неизвестная' + suffix,
+    ].join('\r\n')));
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /строки 5.*Нет таблицы неизвестная/);
+  }
+  const nul = exec(put('Пустой символ.sql', 'SELECT 1;\nSELECT \0;'));
+  assert.equal(nul.status, 1);
+  assert.match(nul.stderr, /строке 2.*нулевой символ/);
+  assert.doesNotMatch(nul.stderr, /Traceback|sql_runner/);
 });
 
 test('C++17 uses Unicode paths, finds headers, takes input and removes the executable', {
@@ -218,27 +302,87 @@ test('C++17 uses Unicode paths, finds headers, takes input and removes the execu
   const bad = exec(put('ошибка.cpp', 'int main(){ return }'));
   assert.notEqual(bad.status, 0);
   assert.match(bad.stdout, /Ошибка компиляции/);
+  assert.doesNotMatch(bad.stdout, /Исправьте|Подсказка/);
 });
 
-test('Python errors retain the student traceback and add a single hint', { skip: !python }, t => {
+test('C++17 reads and writes UTF-8 file names with ordinary fstream paths', {
+  skip: !python || !compiler,
+}, t => {
+  const { dir, put, exec } = fixture(t);
+  put('Граф 1.txt', '6 9\n');
+  const result = exec(put('Задача.cpp', [
+    '#include <fstream>', '#include <iostream>',
+    'int main() {',
+    '  std::ifstream input("Граф 1.txt");',
+    '  int n, m;',
+    '  if (!(input >> n >> m)) return 1;',
+    '  std::ofstream output("Решение 你好.txt");',
+    '  output << "Вершин " << n << ", рёбер " << m;',
+    '  return output ? 0 : 2;',
+    '}',
+  ].join('\n')));
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.equal(fs.readFileSync(path.join(dir, 'Решение 你好.txt'), 'utf8'), 'Вершин 6, рёбер 9');
+  assert.equal(fs.readdirSync(dir).length, 3);
+});
+
+test('school SDK supports windows.h by itself and threaded C++17 programs', {
+  skip: process.platform !== 'win32' || !python || !compiler,
+}, t => {
+  const { put, exec } = fixture(t);
+  const win = exec(put('система.cpp', [
+    '#include <windows.h>', '#include <iostream>',
+    'int main(){ Sleep(1); std::cout << (GetCurrentProcessId()!=0 ? 42 : 0); }',
+  ].join('\n')));
+  assert.equal(win.status, 0, win.stderr);
+  assert.match(win.stdout, /42/);
+  const lib = exec(put('поток.cpp', [
+    '#include <bits/stdc++.h>', '#include <filesystem>', '#include <thread>',
+    '#include <future>', '#include <mutex>', '#include <atomic>', '#include <memory_resource>',
+    'int main(){ std::atomic<int> n{41}; std::thread t([&](){++n;}); t.join();',
+    'std::cout << (std::filesystem::exists(".") ? n.load() : 0); }',
+  ].join('\n')));
+  assert.equal(lib.status, 0, lib.stderr);
+  assert.match(lib.stdout, /42/);
+});
+
+test('library installation accepts only named wheels and explicit local targets', () => {
+  const { validName, argumentsFor } = require('../extension/packages');
+  for (const value of ['numpy', 'my_package', 'example.a-b==1.0.2', 'pillow==10.0.0']) {
+    assert.ok(validName(value));
+  }
+  for (const value of ['', '.', '--user', '-r notes.txt', 'git+https://site.test/x', '../x', 'one two', 'a&&b', 'x@y']) {
+    assert.equal(validName(value), false);
+    assert.throws(() => argumentsFor(value, scratch, false));
+  }
+  const file = path.join(scratch, 'школа 7А', 'library.whl');
+  const args = argumentsFor(file, scratch, true);
+  assert.equal(args.at(-1), file);
+  assert.ok(args.includes('--no-index') && args.includes('--only-binary=:all:'));
+  assert.equal(args[args.indexOf('--target') + 1], scratch);
+  assert.throws(() => argumentsFor('setup.py', scratch, true));
+  assert.throws(() => argumentsFor('colorama', '.', false));
+});
+
+test('Python errors end with the native exception and contain no launcher frames or advice', { skip: !python }, t => {
   const { put, exec } = fixture(t);
   const cases = [
-    ['print(unknown_name)', /NameError: .*unknown_name/, /написание имени/],
-    ['print(1 / 0)', /ZeroDivisionError: division by zero/, /Делить на ноль/],
-    ['print(1 + "a")', /TypeError: unsupported operand/, /типы данных/],
-    ['print([1][3])', /IndexError: list index out of range/, /Индекс вышел/],
-    ['int("привет")', /ValueError: invalid literal/, /Проверьте данные/],
-    ['import missing_lesson_module', /ModuleNotFoundError: .*missing_lesson_module/, /найти модуль/],
-    ['if True print(42)', /SyntaxError: invalid syntax/, /скобки, кавычки/],
+    ['print(unknown_name)', /^NameError: .*unknown_name/],
+    ['print(1 / 0)', /^ZeroDivisionError: division by zero/],
+    ['print(1 + "a")', /^TypeError: unsupported operand/],
+    ['print([1][3])', /^IndexError: list index out of range/],
+    ['int("привет")', /^ValueError: invalid literal/],
+    ['import missing_lesson_module', /^ModuleNotFoundError: .*missing_lesson_module/],
+    ['if True print(42)', /^SyntaxError: invalid syntax/],
+    ['    print(42)', /^IndentationError: unexpected indent/],
   ];
-  for (const [source, original, hint] of cases) {
+  for (const [source, original] of cases) {
     const result = exec(put('Задача.py', '# урок\n' + source));
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stdout, /Код завершения — 1/);
     assert.match(result.stderr, /Задача\.py", line 2/);
-    assert.match(result.stderr, original);
-    assert.match(result.stderr, hint);
-    assert.equal(result.stderr.split('Подсказка.').length, 2);
+    assert.match(result.stderr.trimEnd().split(/\r?\n/).at(-1), original);
+    assert.doesNotMatch(result.stdout + result.stderr, /Подсказка|Проверьте|Например|Исправьте/);
     assert.doesNotMatch(result.stderr, /<string>|<frozen runpy>|runpy\.py|excepthook/);
   }
 

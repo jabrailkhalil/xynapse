@@ -1,0 +1,87 @@
+/* Only the Light split button. Keep the tab strip and the selected theme. */
+.editor-actions .monaco-dropdown-with-default:has([aria-label="Параметры запуска"]) {
+  background-color: var(--vscode-dropdown-background);
+  border-radius: 3px;
+  margin-inline: 3px;
+  align-items: center;
+  min-height: 23px;
+}
+.editor-actions .monaco-dropdown-with-default:has([aria-label="Параметры запуска"]) > .action-container > .action-label {
+  font-size: 12px;
+  font-weight: 500;
+  padding-inline: 7px 4px;
+  gap: 5px;
+  min-height: 22px;
+  box-sizing: border-box;
+}
+.editor-actions .monaco-dropdown-with-default:has([aria-label="Параметры запуска"]) > .action-container > .action-label::before {
+  content: "";
+  width: 0;
+  height: 0;
+  align-self: center;
+  border-block: 4px solid transparent;
+  border-inline-start: 7px solid var(--vscode-debugIcon-startForeground, currentColor);
+}
+.editor-actions .monaco-dropdown-with-default:has([aria-label="Параметры запуска"]) .action-label:hover {
+  background-color: var(--vscode-toolbar-hoverBackground);
+}
+
+/* The title bar leaves the document tabs and program actions their full width. */
+.titlebar-right > .light-text-size {
+  -webkit-app-region: no-drag;
+  position: relative;
+  z-index: 2500;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  margin-inline: auto 12px;
+  border-radius: 4px;
+  color: inherit;
+}
+/* Keep the group next to the window controls when the file name changes. */
+.monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .light-text-size + .action-toolbar-container {
+  margin-left: 0;
+}
+.titlebar-right > .light-text-size button {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 3px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 24px;
+  padding: 0 4px;
+  height: 23px;
+  line-height: 1;
+}
+.titlebar-right > .light-text-size button.codicon {
+  font-family: codicon;
+  font-size: 15px;
+  padding: 0;
+}
+.titlebar-right > .light-text-size button:nth-child(2) {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+}
+.titlebar-right > .light-text-size button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+.titlebar-right > .light-text-size button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.titlebar-right > .light-text-size button:disabled {
+  color: var(--vscode-disabledForeground);
+  cursor: default;
+}
+@media (max-width: 620px) {
+  .titlebar-right > .light-text-size { margin-inline-end: 5px; }
+  .titlebar-right > .light-text-size button { min-width: 24px; padding-inline: 2px; }
+  .titlebar-right > .light-text-size button:nth-child(2) { min-width: 36px; }
+}

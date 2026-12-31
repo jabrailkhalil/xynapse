@@ -16,7 +16,12 @@ if ($RuntimeRoot) {
     if (!(Test-Path -LiteralPath "$PythonHome\python.exe")) { throw 'Expected a portable Python directory.' }
 }
 if (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Code) 'data')) { throw 'Use an unlaunched desktop build without a portable data directory.' }
-$testRoot = Join-Path $PSScriptRoot ('runner-host-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$root = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").Path
+foreach ($dir in "$root\tmp","$root\tmp\qa") {
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    if ((Get-Item -LiteralPath $dir).LinkType) { throw 'Use a local scratch directory without links.' }
+}
+$testRoot = Join-Path "$root\tmp\qa" ('runner-host-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 Write-Output "Runner fixture $testRoot"
 foreach ($folder in 'school','profile\User','extensions','demo','work','home','appdata','localappdata','temp') {

@@ -1,6 +1,6 @@
 'use strict';
 
-// Each lesson opens as an independent, editable file. No network, packages or setup.
+// Offline runtime regression inputs, never included in the editor distribution.
 module.exports = [
   {
     id: 'py-hello',

@@ -12,6 +12,9 @@ licenses and notices. See LICENSE.electron.txt and LICENSES.chromium.html.
 
 The embedded CPython interpreter, standard library and SQLite module are
 distributed with their license information in resources/app/school/python/LICENSE.txt.
+Windows builds also include Tcl and Tk 9.0.5 and pip 26.3 for CPython 3.14.11.
+See Tcl-LICENSE.txt, Tk-LICENSE.txt and pip-LICENSE.txt in
+resources/app/school/python and the license files inside the pip wheel.
 The native C++ toolchain is a Windows x64 subset of LLVM-MinGW. See
 resources/app/school/cpp/LICENSE.TXT, the notices/ directory beside it and the
 supplied headers. Upstream sources are available at

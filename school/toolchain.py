@@ -1,6 +1,7 @@
 """Package the host C++17 toolchain without cross compilers, LLDB or a second Python."""
 from pathlib import Path
 from zipfile import ZipFile
+from light_modules import keep_cpp
 
 BINS = set("""
 g++.exe clang++.exe clang.exe clang-23.exe clang-target-wrapper.exe
@@ -28,7 +29,7 @@ def install_cpp(archive: Path, destination: Path):
             prefix, name = info.filename.split("/", 1)
             if prefix != archive.stem:
                 raise ValueError(f"Unknown distribution {prefix}")
-            if included(name):
+            if included(name) and keep_cpp(name):
                 target = destination / name
                 if not target.resolve().is_relative_to(destination.resolve()):
                     raise ValueError(name)

@@ -2,8 +2,8 @@
   "name": "school",
   "publisher": "xynapse",
   "displayName": "Xynapse Light",
-  "description": "Offline classroom lessons and local program runner for Xynapse Light.",
-  "version": "1.108.1",
+  "description": "File creation, local runtimes and program controls for Xynapse Light.",
+  "version": "1.108.10",
   "license": "MIT",
   "engines": {
     "vscode": "^1.108.0"
@@ -16,7 +16,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "В ограниченном режиме можно читать уроки. Для запуска кода нужна доверенная папка."
+      "description": "В ограниченном режиме можно редактировать файлы без запуска."
     },
     "virtualWorkspaces": false
   },
@@ -24,15 +24,37 @@
     "commands": [
       {
         "command": "xynapseLight.home",
-        "title": "Открыть уроки",
+        "title": "Открыть начальную страницу",
         "category": "Xynapse Light",
         "icon": "$(home)"
       },
       {
-        "command": "xynapseLight.lesson",
-        "title": "Выбрать пример…",
+        "command": "xynapseLight.new",
+        "title": "Создать файл",
         "category": "Xynapse Light",
-        "icon": "$(book)"
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "xynapseLight.open",
+        "title": "Открыть файл",
+        "category": "Xynapse Light",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "xynapseLight.save",
+        "title": "Сохранить файл",
+        "category": "Xynapse Light",
+        "icon": "$(save)"
+      },
+      {
+        "command": "xynapseLight.saveAs",
+        "title": "Сохранить как…",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.language",
+        "title": "Выбрать язык",
+        "category": "Xynapse Light"
       },
       {
         "command": "xynapseLight.run",
@@ -47,22 +69,62 @@
         "icon": "$(debug-stop)"
       },
       {
-        "command": "xynapseLight.help",
-        "title": "Памятка для класса",
+        "command": "xynapseLight.step",
+        "title": "Запустить по шагам",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.variables",
+        "title": "Переменные",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.resumeProgram",
+        "title": "Продолжить до конца",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.repl",
+        "title": "Консоль Python",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.restartRepl",
+        "title": "Перезапустить консоль",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.terminal",
+        "title": "Открыть терминал",
         "category": "Xynapse Light",
-        "icon": "$(question)"
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "xynapseLight.packages",
+        "title": "Установить библиотеку Python…",
+        "category": "Xynapse Light"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "xynapseLight.run",
+          "command": "xynapseLight.new",
           "group": "navigation@1",
-          "when": "resourceExtname =~ /^\\.(py|js|mjs|cjs|ts|sql|html|htm|cpp|cc|cxx)$/i"
+          "when": "resourceScheme == file || resourceScheme == untitled"
+        },
+        {
+          "command": "xynapseLight.open",
+          "group": "navigation@2",
+          "when": "resourceScheme == file || resourceScheme == untitled"
+        },
+        {
+          "command": "xynapseLight.save",
+          "group": "navigation@3",
+          "when": "resourceScheme == file || resourceScheme == untitled"
         },
         {
           "command": "xynapseLight.stop",
-          "group": "navigation@2",
+          "group": "navigation@0.3",
           "when": "xynapseLight.running"
         }
       ],
@@ -70,14 +132,43 @@
         {
           "command": "xynapseLight.stop",
           "when": "xynapseLight.running"
+        },
+        {
+          "command": "xynapseLight.step",
+          "when": "(xynapseLight.track == python && !xynapseLight.pythonSession) || xynapseLight.paused"
+        },
+        {
+          "command": "xynapseLight.variables",
+          "when": "xynapseLight.pythonSession"
+        },
+        {
+          "command": "xynapseLight.resumeProgram",
+          "when": "xynapseLight.paused"
+        },
+        {
+          "command": "xynapseLight.repl",
+          "when": "xynapseLight.track == python"
+        },
+        {
+          "command": "xynapseLight.restartRepl",
+          "when": "xynapseLight.pythonSession == repl"
+        },
+        {
+          "command": "xynapseLight.packages",
+          "when": "xynapseLight.track == python"
         }
       ]
     },
     "keybindings": [
       {
+        "command": "xynapseLight.terminal",
+        "key": "ctrl+[Backquote]",
+        "when": "!terminalFocus && !inQuickOpen"
+      },
+      {
         "command": "xynapseLight.run",
         "key": "ctrl+f5",
-        "when": "editorTextFocus && resourceExtname =~ /^\\.(py|js|mjs|cjs|ts|sql|html|htm|cpp|cc|cxx)$/i"
+        "when": "editorTextFocus && xynapseLight.track"
       },
       {
         "command": "xynapseLight.stop",
@@ -87,32 +178,37 @@
       {
         "command": "xynapseLight.home",
         "key": "ctrl+alt+h"
-      }
-    ],
-    "snippets": [
-      {
-        "language": "python",
-        "path": "./python.code-snippets"
       },
       {
-        "language": "cpp",
-        "path": "./cpp.code-snippets"
+        "command": "xynapseLight.save",
+        "key": "ctrl+s",
+        "when": "editorTextFocus && xynapseLight.track"
       },
       {
-        "language": "sql",
-        "path": "./sql.code-snippets"
+        "command": "xynapseLight.saveAs",
+        "key": "ctrl+shift+s",
+        "when": "editorTextFocus && xynapseLight.track"
+      },
+      {
+        "command": "xynapseLight.new",
+        "key": "ctrl+n",
+        "when": "!inQuickOpen"
+      },
+      {
+        "command": "xynapseLight.open",
+        "key": "ctrl+o",
+        "when": "!inQuickOpen"
+      },
+      {
+        "command": "xynapseLight.step",
+        "key": "f6",
+        "when": "((xynapseLight.track == python && !xynapseLight.pythonSession) || xynapseLight.paused) && !inQuickOpen"
+      },
+      {
+        "command": "xynapseLight.variables",
+        "key": "f7",
+        "when": "(xynapseLight.pythonSession) && !inQuickOpen"
       }
-    ],
-    "configuration": {
-      "title": "Xynapse Light",
-      "properties": {
-        "xynapseLight.showLessons": {
-          "type": "boolean",
-          "default": true,
-          "scope": "application",
-          "description": "Показывать уроки при запуске, когда нет открытых вкладок."
-        }
-      }
-    }
+    ]
   }
 }

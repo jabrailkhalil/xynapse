@@ -1,0 +1,144 @@
+[
+  {
+    "version": "1.108.9",
+    "mode": "terminal",
+    "distribution": "desktop",
+    "graphics": "system",
+    "passed": [
+      "Start opens a shell on demand and remains visible when it exits",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "The status bar opens a command prompt with Python and C++ in an empty project directory",
+      "Run menu returns to the same shell while a Python program waits for input",
+      "Stopping a program preserves the shell and Ctrl+Backquote focuses it",
+      "Exit and a fresh shortcut open a new shell without editing the saved program",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "terminal",
+    "distribution": "portable profile",
+    "graphics": "system",
+    "passed": [
+      "Start opens a shell on demand and remains visible when it exits",
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "The status bar opens a command prompt with Python and C++ in an empty project directory",
+      "Run menu returns to the same shell while a Python program waits for input",
+      "Stopping a program preserves the shell and Ctrl+Backquote focuses it",
+      "Exit and a fresh shortcut open a new shell without editing the saved program",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "session",
+    "distribution": "desktop",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Debug saves the draft and pauses before line one without any setup",
+      "F6 advances one line and F7 reveals the current value on request",
+      "Enter reaches input(), typed input reaches Python and Continue runs to the end",
+      "Interactive Python retains a variable across separate commands",
+      "Restart clears console state, an error leaves it usable and Shift+F5 stops it",
+      "Ctrl+C stops a fresh debug session and leaves the saved Python file unchanged",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "library",
+    "distribution": "desktop",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "The prompt starts beside main.py and imports the same installed wheel",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "session",
+    "distribution": "portable profile",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Debug saves the draft and pauses before line one without any setup",
+      "F6 advances one line and F7 reveals the current value on request",
+      "Enter reaches input(), typed input reaches Python and Continue runs to the end",
+      "Interactive Python retains a variable across separate commands",
+      "Restart clears console state, an error leaves it usable and Shift+F5 stops it",
+      "Ctrl+C stops a fresh debug session and leaves the saved Python file unchanged",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "library",
+    "distribution": "portable profile",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Install an offline wheel from the Run menu to the active student profile",
+      "A newly installed library imports on the very next Python run",
+      "The prompt starts beside main.py and imports the same installed wheel",
+      "Turtle draws a square on a real Tk canvas, closes the window and returns to a saved file",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "run-menu",
+    "distribution": "desktop",
+    "graphics": "system",
+    "passed": [
+      "Built-in school tools load without user extensions, Assistant or BVC",
+      "Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts",
+      "Start page fits 1366×800 (first-launch)",
+      "The first Python click closes Start and opens one empty editor",
+      "Run menu launches, reveals the hidden result, stops, and keeps Run as the main action",
+      "The window closes without pending edits",
+      "No uncaught exceptions or errors in main, renderer and extension host logs"
+    ]
+  },
+  {
+    "version": "1.108.9",
+    "mode": "restricted",
+    "distribution": "desktop",
+    "graphics": "system",
+    "passed": [
+      "Offline workbench loads in a fresh test profile",
+      "Only the built-in school tools are active. No Assistant, BVC commands or user extensions",
+      "Restricted Mode blocks Ctrl+F5 in an untrusted folder",
+      "The classroom command prompt stays closed in a restricted workspace",
+      "No errors in native, renderer or extension host logs and no Assistant profile"
+    ]
+  }
+]

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Памятка для класса · Xynapse Light</title>
+  <title>Памятка для учителя · Xynapse Light</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -41,12 +41,13 @@
       box-shadow: 0 6px 40px #0e302711;
       overflow-wrap: anywhere;
     }
-    h1, h2, p, dl, dd, ol { margin: 0; }
-    h1, h2, strong, dt { color: var(--ink); }
+    h1, h2, p, dl, dd { margin: 0; }
+    h1, h2, dt { color: var(--ink); }
     h1 { margin: .55em 0 .22em; font-size: 2.35rem; line-height: 1.1; letter-spacing: -.04em; }
     h2 { margin: 0 0 .55em; font-size: 1.35rem; letter-spacing: -.025em; line-height: 1.2; }
-    section { margin-top: 1.65rem; }
-    strong, dt { font-weight: 600; }
+    section { margin-top: 1.7rem; }
+    p + p { margin-top: .5em; }
+    dt { font-weight: 600; }
     code, kbd { font: .94em/1.35 Consolas, "Courier New", monospace; }
     code { color: var(--accent); }
     header { display: flex; justify-content: space-between; align-items: flex-end; gap: .5rem; }
@@ -54,19 +55,26 @@
     .brand svg { width: 1.7em; color: var(--accent); background: var(--tint); border-radius: .45em; }
     .brand span { color: var(--accent); }
     .orbit { width: 29%; color: var(--accent); }
-    .keys {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      margin-top: 1.45rem;
-      padding: 1rem 0;
+    .start {
+      padding: 1.1rem 1.3rem;
       border: 1px solid var(--line);
       border-radius: .9rem;
       background: var(--tint);
     }
-    .keys div { display: flex; flex-direction: column-reverse; gap: .5rem; align-items: center; }
-    .keys div + div { border-left: 1px solid var(--key); }
-    .keys dt { font-size: .92em; }
-    .keys dd { display: flex; align-items: center; gap: .3em; font-size: .93em; }
+    .row, .commands div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .4rem 1rem;
+      flex-wrap: wrap;
+    }
+    .row { margin-bottom: .65rem; }
+    .row h2 { margin: 0; }
+    .commands { margin: 1rem 0 .8rem; }
+    .commands div { padding: .68rem .25rem; border-top: 1px solid var(--line); }
+    .commands div:last-child { border-bottom: 1px solid var(--line); }
+    .commands dt { display: flex; align-items: center; gap: .7rem; }
+    .commands dd, .keys { display: flex; align-items: center; gap: .3em; font-size: .95em; }
     kbd {
       background: var(--paper);
       color: var(--ink);
@@ -76,52 +84,36 @@
       border-radius: .35em;
       font-weight: 600;
     }
-    ol { list-style: none; padding: 0; counter-reset: step; }
-    li { position: relative; padding-left: 2.25em; counter-increment: step; }
-    li b { white-space: nowrap; }
-    li + li { margin-top: .75rem; }
-    li::before {
-      content: counter(step);
-      position: absolute;
-      left: 0; top: .05em;
-      width: 1.5em;
-      line-height: 1.5;
-      text-align: center;
-      border-radius: 50%;
+    .commands svg {
+      width: 1.35rem;
+      height: 1.35rem;
       color: var(--accent);
-      background: var(--tint);
-      font-weight: 700;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
-    .languages div { display: grid; grid-template-columns: 12.5rem 1fr; gap: 1rem; padding: .52rem 0; border-top: 1px solid var(--line); }
-    .languages div:last-child { border-bottom: 1px solid var(--line); }
-    .languages dt { display: flex; gap: .4em; justify-content: space-between; align-items: baseline; }
-    .languages code { font-size: .92em; }
-    .teacher { padding-left: 1.15rem; border-left: .23rem solid var(--accent); }
-    .teacher p + p { margin-top: .5em; }
+    .files { padding-left: 1.15rem; border-left: .23rem solid var(--accent); }
     @media screen and (max-width: 56rem) {
       main { margin: 0; border-radius: 0; padding: 1.8rem 4vw; }
     }
     @media screen and (max-width: 44rem) {
       h1 { font-size: 1.85rem; }
       .orbit { display: none; }
-      .keys { grid-template-columns: 1fr; gap: .72em; padding: .9rem; }
-      .keys div { flex-direction: row; justify-content: space-between; }
-      .keys div + div { border: 0; }
-      .languages div { grid-template-columns: 1fr; gap: .1em; }
-      .languages dt { justify-content: flex-start; }
+      .start { padding: 1rem; }
     }
-    @media screen and (max-width: 23rem) {
-      .keys div { align-items: flex-start; flex-direction: column; gap: .25em; }
+    @media screen and (max-width: 25rem) {
+      .commands div { flex-direction: column; align-items: flex-start; }
+      .commands dd { padding-left: 2.05rem; }
     }
-    @page { size: A4 portrait; margin: 12mm; }
+    @page { size: A4 portrait; margin: 15mm; }
     @media print {
-      :root { color-scheme: light; font-size: 10.5pt; line-height: 1.4; --tint: white; }
+      :root { color-scheme: light; font-size: 11pt; line-height: 1.4; --tint: white; }
       body, main { background: white; }
       main { max-width: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; }
-      .keys, section { break-inside: avoid; }
-      .keys { padding: .82rem 0; }
-      li::before { border: 1px solid var(--key); }
-      .languages div { padding: .44rem 0; }
+      section { break-inside: avoid; }
     }
   </style>
 </head>
@@ -136,8 +128,8 @@
           </svg>
           <b>Xynapse <span>Light</span></b>
         </div>
-        <h1>Памятка для класса</h1>
-        <p>18 заданий на шести языках. Работают без интернета.</p>
+        <h1>Памятка для учителя</h1>
+        <p>Кнопки и сочетания клавиш · Версия 1.108.10</p>
       </div>
       <svg class="orbit" aria-hidden="true" viewBox="0 0 240 120" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <path d="M6 103C97 108 164 82 210 31" stroke-dasharray="2 7"/>
@@ -155,43 +147,70 @@
         </g>
       </svg>
     </header>
-    <dl class="keys" aria-label="Сочетания клавиш в редакторе">
-      <div><dt>Открыть уроки</dt><dd><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd></dd></div>
-      <div><dt>Запустить программу</dt><dd><kbd>Ctrl</kbd> + <kbd>F5</kbd></dd></div>
-      <div><dt>Остановить программу</dt><dd><kbd>Shift</kbd> + <kbd>F5</kbd></dd></div>
-    </dl>
-    <section>
-      <h2>Ученику</h2>
-      <ol role="list">
-        <li><strong>Нажми «Уроки» внизу окна.</strong> Выбери Python и задание «Привет, космос!».
-          Редактор создаст новый файл в открытой папке.</li>
-        <li><strong>Если папка не открыта,</strong> нажми «Создать». Файл попадёт в <code>Documents/Xynapse Light</code>,
-          а в переносной версии — в <code>data/Projects</code>. Для сохранения в другом месте нажми «Выбрать папку…».</li>
-        <li><strong>Нажми ▷ справа вверху редактора.</strong> В терминале появится «Привет, космос!».
-          Замени слово <code>космос</code> в кавычках своим именем, сохрани файл клавишами <b>Ctrl + S</b> и запусти снова.</li>
-        <li><strong>Если программа ждёт ответа,</strong> щёлкни в терминале, введи ответ и нажми <b>Enter</b>.
-          Чтобы прервать выполнение, нажми <b>Shift + F5</b>.</li>
-        <li><strong>Чтобы продолжить работу,</strong> открой «Уроки» и нажми «Последний файл».
-          Если выбрать задание заново, редактор создаст ещё одну копию.</li>
-      </ol>
+    <section class="start">
+      <div class="row">
+        <h2>Вкладка «Начало»</h2>
+        <span class="keys"><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>H</kbd></span>
+      </div>
+      <p>Выберите язык для нового файла. После закрытия последней программы откроется «Начало».
+        Кнопка «Последний файл» вернёт сохранённую работу.</p>
     </section>
     <section>
-      <h2>Что входит в комплект</h2>
-      <dl class="languages">
-        <div><dt>Python <code>.py</code></dt><dd>Есть модули <code>math</code>, <code>random</code>, <code>statistics</code> и <code>csv</code>. В сборке нет <code>pip</code> и <code>tkinter</code>.</dd></div>
-        <div><dt>JavaScript <code>.js</code></dt><dd>В Node.js выводи результат в терминал через <code>console.log()</code>.</dd></div>
-        <div><dt>TypeScript <code>.ts</code></dt><dd>Node.js удаляет аннотации и запускает код без проверки типов.</dd></div>
-        <div><dt>C++17 <code>.cpp</code></dt><dd>Компилятор собирает один файл. В нём нужна функция <code>main()</code>.</dd></div>
-        <div><dt>SQL · SQLite <code>.sql</code></dt><dd>Каждый запуск создаёт пустую базу в памяти. В начале файла создай таблицы и заполни их, затем добавь запросы.</dd></div>
-        <div><dt>HTML + CSS <code>.html</code></dt><dd>Страница откроется в браузере. После правок сохрани файл и обнови вкладку.</dd></div>
+      <h2>Редактор</h2>
+      <p>Справа над кодом выберите язык. Соседняя кнопка «Запустить» сразу выполнит программу.
+        Стрелка рядом открывает меню, где можно показать результат или остановить программу.</p>
+      <dl class="commands">
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10V3h9l5 5v13h-8M14 3v6h5M2 16h8M6 12v8"/></svg>Создать файл</dt>
+          <dd><kbd>Ctrl</kbd> + <kbd>N</kbd></dd>
+        </div>
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8Z"/></svg>Открыть файл</dt>
+          <dd><kbd>Ctrl</kbd> + <kbd>O</kbd></dd>
+        </div>
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3ZM7 3v7h9V3M7 21v-7h10v7"/></svg>Сохранить файл</dt>
+          <dd><kbd>Ctrl</kbd> + <kbd>S</kbd></dd>
+        </div>
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8z"/></svg>Запустить программу</dt>
+          <dd><kbd>Ctrl</kbd> + <kbd>F5</kbd></dd>
+        </div>
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg>Остановить программу</dt>
+          <dd><kbd>Shift</kbd> + <kbd>F5</kbd></dd>
+        </div>
+        <div>
+          <dt><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 6-5 6 5 6M17 6l5 6-5 6M14 4l-4 16"/></svg>Выбрать язык</dt>
+          <dd>В списке <kbd aria-label="Вверх">↑</kbd> <kbd aria-label="Вниз">↓</kbd> и <kbd>Enter</kbd></dd>
+        </div>
       </dl>
+      <p><b>−</b> и <b>+</b> вверху меняют размер кода. Нажмите на процент между ними, чтобы вернуть обычный размер.
+        Для масштаба всего окна удерживайте <kbd>Ctrl</kbd> и прокрутите колесо мыши.</p>
+      <p>Для ввода команд нажмите «Терминал» внизу окна или <kbd>Ctrl</kbd> + <kbd>Ё</kbd>.
+        В меню «Запустить» есть тот же пункт. Команда <code>exit</code> закрывает эту сессию.</p>
+      <p>Результат запуска появится в отдельной вкладке терминала, HTML откроется в браузере.
+        Чтобы закрыть только файл, нажмите крестик на его вкладке или <kbd>Ctrl</kbd> + <kbd>W</kbd>.</p>
+      <p>Для Python откройте стрелку рядом с кнопкой «Запустить». <kbd>F6</kbd> запускает программу по шагам.
+        Ещё одно нажатие выполняет выделенную строку. <kbd>F7</kbd> показывает или скрывает значения переменных.
+        «Продолжить до конца» возвращает обычное выполнение. <kbd>Shift</kbd> + <kbd>F5</kbd> останавливает программу.</p>
+      <p>«Консоль Python» выполняет выражения и запоминает переменные, пока вы не перезапустите консоль.
+        «Установить библиотеку» добавляет готовый пакет из PyPI или локального файла <code>.whl</code>.
+        При установке без интернета положите файлы зависимостей рядом. После установки запустите программу заново.</p>
+      <p>Для рисования доступны модули <code>turtle</code> и <code>tkinter</code>.
+        Чтобы окно с рисунком осталось открытым, завершите программу вызовом <code>turtle.done()</code>.</p>
+      <p>Свой локальный файл можно открыть и сразу запустить кнопкой «Запустить» или клавишами <kbd>Ctrl</kbd> + <kbd>F5</kbd>.</p>
     </section>
-    <section class="teacher">
-      <h2>Учителю</h2>
-      <p>Выделите каждому ученику отдельную папку с правом записи. До занятия выберите её кнопкой «Открыть папку».
-        Доверяйте только проверенным папкам. В ограниченном режиме запуск программ отключён.</p>
-      <p>Для уроков не нужны учётные записи. Работы остаются на компьютере. Редактор не собирает и не оценивает их автоматически.
-        Заранее договоритесь, куда сдавать файлы.</p>
+    <section class="files">
+      <div class="row">
+        <h2>Сохранить как…</h2>
+        <span class="keys"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></span>
+      </div>
+      <p>Используйте эту команду, чтобы выбрать имя файла и папку.</p>
+      <p>При первом нажатии <b>Ctrl + S</b> или запуске программы редактор создаст файл в открытой доверенной папке.
+        Если папка не открыта, файл появится в <code>Documents/Xynapse Light</code>,
+        а в переносной версии — в <code>data/Projects</code>. Для Python редактор выберет имя <code>main.py</code>.
+        Если оно занято, следующий файл получит имя <code>main-2.py</code>.</p>
     </section>
   </main>
 </body>

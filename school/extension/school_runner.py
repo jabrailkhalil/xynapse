@@ -12,7 +12,7 @@ from pathlib import Path
 PYTHON_SCRIPT = """\
 import os, runpy, sys
 
-def lesson_error(kind, error, trace):
+def program_error(kind, error, trace):
     # Only skip the initial launcher frames. Keep frames from imports,
     # student functions and any subsequent use of exec() or runpy intact.
     if trace and trace.tb_frame.f_code.co_filename == "<string>":
@@ -20,21 +20,11 @@ def lesson_error(kind, error, trace):
         while trace and trace.tb_frame.f_globals is vars(runpy):
             trace = trace.tb_next
     sys.__excepthook__(kind, error.with_traceback(trace), trace)
-    hints = (
-        (NameError, "Проверьте написание имени. Переменную или функцию нужно определить до обращения к ней."),
-        (ZeroDivisionError, "Делить на ноль нельзя. Проверьте значение делителя."),
-        (TypeError, "Проверьте типы данных и аргументы функции. Например, число и строку нельзя складывать напрямую."),
-        (IndexError, "Индекс вышел за границы. Нумерация начинается с нуля. Проверьте длину списка или строки."),
-        (ValueError, "Значение не подходит для операции. Проверьте данные и их формат."),
-        (ModuleNotFoundError, "Не удалось найти модуль. Проверьте его имя. Свой файл .py сохраните рядом с программой."),
-        (SyntaxError, "Проверьте скобки, кавычки, отступы и двоеточия возле указанной строки."),
-    )
-    for exception, message in hints:
-        if issubclass(kind, exception):
-            print("Подсказка. " + message, file=sys.stderr)
-            break
 
-sys.excepthook = lesson_error
+sys.excepthook = program_error
+packages = sys.argv.pop(1)
+if packages and os.path.isdir(packages):
+    sys.path.append(packages)
 sys.argv = sys.argv[1:]
 sys.path.insert(0, os.getcwd())
 runpy.run_path(sys.argv[0], run_name="__main__")
@@ -110,13 +100,34 @@ def console_program(command, file, env):
     return code, sender
 
 
+def utf8_manifest_resource():
+    """Make narrow C++ file paths use UTF-8 in this Windows program only."""
+    import struct
+
+    xml = b'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>'''
+
+    # LLD accepts a Win32 .res file directly. Its null header is followed by
+    # RT_MANIFEST (24), CREATEPROCESS_MANIFEST_RESOURCE_ID (1), then padded XML.
+    def header(size, kind, identifier, flags):
+        return struct.pack("<IIHHHHIHHII", size, 32, 0xffff, kind, 0xffff, identifier, 0, flags, 0, 0, 0)
+
+    return header(0, 0, 0, 0) + header(len(xml), 24, 1, 0x1030) + xml + b"\0" * (-len(xml) % 4)
+
+
 def run(file):
     env = {key: value for key, value in os.environ.items() if not key.startswith("XY_LIGHT_")}
     env.pop("ELECTRON_RUN_AS_NODE", None)
 
-    def invoke(*args):
+    def invoke(*args, cwd=file.parent):
         return subprocess.run(
-            args, cwd=file.parent, env=env, shell=False,
+            args, cwd=cwd, env=env, shell=False,
             stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr,
         ).returncode
 
@@ -125,11 +136,17 @@ def run(file):
         python = (sys.executable, "-I", "-B", "-X", "utf8", "-u")
         if suffix == ".sql":
             return invoke(*python, Path(__file__).with_name("sql_runner.py"), file), None
-        return invoke(*python, "-c", PYTHON_SCRIPT, file), None
+        return invoke(*python, "-c", PYTHON_SCRIPT, os.environ.get("XY_LIGHT_PACKAGES", ""), file), None
 
     if suffix in (".js", ".mjs", ".cjs", ".ts"):
         env["ELECTRON_RUN_AS_NODE"] = "1"
         node = os.environ["XY_LIGHT_NODE"]
+        # Node dispatches extensions case-sensitively even on Windows. Do not
+        # redirect to a different file on case-sensitive directories or shares.
+        if os.name == "nt" and file.suffix != suffix:
+            normalized = file.with_suffix(suffix)
+            if normalized.is_file() and normalized.samefile(file):
+                file = normalized
         if os.name == "nt" and sys.stdin.isatty():
             from urllib.parse import quote
 
@@ -146,20 +163,36 @@ def run(file):
     if suffix in (".cpp", ".cc", ".cxx"):
         compiler = Path(os.environ["XY_LIGHT_CPP"])
         build = Path(os.environ["XY_LIGHT_BUILD"])
-        program = build / "program.exe"
+        program = build / ("program.exe" if os.name == "nt" else "program")
+        resource = build / "utf8.res" if os.name == "nt" else None
+        obj = build / "program.o" if os.name == "nt" and "%" in str(build) else None
         env["PATH"] = str(compiler.parent) + os.pathsep + env.get("PATH", "")
         env["TMP"] = env["TEMP"] = str(build)
         try:
             print("Компиляция C++17…")
-            code = invoke(compiler, "-std=c++17", "-o", program, file)
+            if resource:
+                resource.write_bytes(utf8_manifest_resource())
+            if obj:
+                # LLVM treats '%' in temporary output paths as a placeholder.
+                # Relative outputs keep the user's TEMP path out of those names.
+                code = invoke(compiler, "-std=c++17", "-c", "-o", obj.name, file, cwd=build)
+                if not code:
+                    code = invoke(compiler, "-o", program.name, obj.name, resource.name, cwd=build)
+            else:
+                resources = [resource] if resource else []
+                code = invoke(compiler, "-std=c++17", "-o", program, file, *resources)
             if code:
-                print("Ошибка компиляции. Исправьте код и попробуйте ещё раз.")
+                print("Ошибка компиляции.")
                 return code, None
             if os.name == "nt" and sys.stdin.isatty():
                 return console_program([program], file, env)
             return invoke(program), None
         finally:
             # On forced terminal shutdown the extension also retries cleanup.
+            for artifact in (obj, resource):
+                if artifact:
+                    with suppress(OSError):
+                        artifact.unlink(missing_ok=True)
             with suppress(OSError):
                 program.unlink(missing_ok=True)
                 build.rmdir()

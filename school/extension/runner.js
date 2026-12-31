@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { tools, packages, environment } = require('./runtime');
 
 const languages = new Map([
   ['.py', 'Python'], ['.js', 'JavaScript'], ['.mjs', 'JavaScript'], ['.cjs', 'JavaScript'],
@@ -25,6 +26,10 @@ function removeBuild(directory) {
   });
 }
 
+function showOutput() {
+  current?.terminal.show(false);
+}
+
 function stop() {
   if (!current) return false;
   const { terminal, listener, vscode, build } = current;
@@ -36,15 +41,9 @@ function stop() {
   return true;
 }
 
-function terminalEnvironment(file, compiler, build) {
-  // Avoid inheriting IDE credentials and hooks such as NODE_OPTIONS. strictEnv
-  // also prevents VS Code from expanding variable syntax in a pupil's filename.
-  const env = {};
-  for (const [k, value] of Object.entries(process.env)) {
-    if (/^(SystemRoot|SystemDrive|windir|Path|PATHEXT|ComSpec|TEMP|TMP|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles(?:\(x86\))?|USERPROFILE|USERNAME|HOMEDRIVE|HOMEPATH)$/i.test(k)) {
-      env[k] = value;
-    }
-  }
+function terminalEnvironment(file, compiler, build, context) {
+  const env = environment();
+  if (path.extname(file).toLowerCase() === '.py') Object.assign(env, packages(context));
   if (build) Object.assign(env, { XY_LIGHT_CPP: compiler, XY_LIGHT_BUILD: build });
   return { ...env, XY_LIGHT_SOURCE: file, XY_LIGHT_NODE: process.execPath };
 }
@@ -63,12 +62,13 @@ async function runFile(vscode, uri, context) {
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
     throw new Error('Не удалось найти программу. Сохраните файл и повторите запуск.');
   }
-  const python = path.join(vscode.env.appRoot, 'school', 'python', 'python.exe');
-  const compiler = path.join(vscode.env.appRoot, 'school', 'cpp', 'bin', 'g++.exe');
+  const { python, compiler } = tools(vscode.env.appRoot);
   if (language === 'C++' && !fs.existsSync(compiler)) {
+    if (process.platform === 'linux') throw Error('Установите компилятор g++.');
     throw new Error('Встроенный компилятор C++ отсутствует. Распакуйте Xynapse Light целиком.');
   }
   if (language !== 'HTML' && !fs.existsSync(python)) {
+    if (process.platform === 'linux') throw Error('Установите Python 3.');
     throw new Error('Встроенный Python отсутствует. Распакуйте Xynapse Light целиком или переустановите редактор.');
   }
 
@@ -93,7 +93,7 @@ async function runFile(vscode, uri, context) {
       shellArgs: ['-I', '-B', '-X', 'utf8', '-u', path.join(__dirname, 'school_runner.py')],
       cwd: context.extensionPath,
       strictEnv: true,
-      env: terminalEnvironment(file, compiler, build),
+      env: terminalEnvironment(file, compiler, build, context),
       isTransient: true,
     });
   } catch (error) {
@@ -116,4 +116,4 @@ async function runFile(vscode, uri, context) {
   return true;
 }
 
-module.exports = { runFile, stop };
+module.exports = { runFile, stop, showOutput };

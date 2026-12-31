@@ -51,7 +51,7 @@ en.OtherEdition=Choose a separate folder. Another edition or a portable profile 
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\tmp\light\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\tmp\next\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Xynapse Light"; Filename: "{app}\XynapseLight.exe"; AppUserModelID: "Xynapse.Light"

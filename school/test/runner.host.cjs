@@ -51,6 +51,19 @@ exports.run = async () => {
 
   try {
     log('start');
+    // A provider can request a generated URI just after its tab was closed.
+    // It must not be interpreted as a path-bound dirty working copy.
+    // TypeScript reconstructs a URI with a leading slash once the original
+    // editor has dropped out of its buffer map. Exercise both spellings.
+    const late = ['untitled:Untitled-875109', 'untitled:/Untitled-875110'].map(value => vscode.Uri.parse(value));
+    const lookups = await Promise.all(late.map(uri => vscode.workspace.openTextDocument(uri)));
+    await wait(1150); // exceeds the native dirty working copy tracker delay
+    for (const [i, uri] of late.entries()) {
+      const stray = vscode.window.tabGroups.all.flatMap(group => group.tabs)
+        .some(tab => tab.input?.uri?.toString() === uri.toString());
+      assert.ok(!stray && !lookups[i].isDirty, 'Late lookup created a dirty document for ' + uri);
+      log('No stray tab for ' + uri);
+    }
     const py = await run('Ввод ${workspaceFolder}.py', [
       'from pathlib import Path',
       'Path("ready").touch()',

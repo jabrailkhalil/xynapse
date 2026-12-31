@@ -1,9 +1,9 @@
 #Requires -Version 7.4
 # Run a built Windows x64 Light using an existing Playwright module.
-# Use -Smoke for one project lesson, -NoFolder for an empty window or
-# -NoFolder -TryExample to create a lesson from the welcome screen.
+# Use -Smoke for one project program, -NoFolder for an empty window or
+# -NoFolder -TryDraft to create a draft from the welcome screen.
 # Use -Restricted to confirm an untrusted folder cannot execute code.
-# -Factory -NoFolder -TryExample checks the Run button on a clean first launch
+# -Factory -NoFolder -TryDraft checks the Run button on a clean first launch
 # without preloading settings, skipping release notes or overriding updates.
 # -SkipCpp is intended only for partial developer builds without C++.
 # The extension and student programs run only in temporary test profiles.
@@ -12,7 +12,7 @@ param(
     [Parameter(Mandatory)][string]$Playwright,
     [string]$Version,
     [switch]$NoFolder,
-    [switch]$TryExample,
+    [switch]$TryDraft,
     [switch]$Factory,
     [switch]$Smoke,
     [switch]$SkipCpp,
@@ -23,7 +23,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or -not [Environment]::Is64BitOperatingSystem) {
     throw 'This test requires Windows x64.'
 }
-if ($TryExample -and -not $NoFolder) { throw 'Use -TryExample with -NoFolder.' }
+if ($TryDraft -and -not $NoFolder) { throw 'Use -TryDraft with -NoFolder.' }
 if ($Factory -and -not $NoFolder) { throw 'Use -Factory with -NoFolder.' }
 if ($NoFolder -and $Restricted) { throw 'Use -Restricted with a folder.' }
 $Code = (Resolve-Path -LiteralPath $Code).Path
@@ -146,7 +146,7 @@ try {
     if ($target[1] -notmatch '^/devtools/browser/[a-zA-Z0-9-]+$') { throw 'Invalid DevTools path.' }
     $endpoint = "ws://127.0.0.1:$portNumber" + $target[1]
     $distribution = if ($portable) { 'portable' } else { 'desktop' }
-    $mode = if ($Restricted) { 'restricted' } elseif ($TryExample) { 'empty-lesson' } elseif ($NoFolder) { 'empty' } elseif ($Smoke) { 'smoke' } else { 'full' }
+    $mode = if ($Restricted) { 'restricted' } elseif ($TryDraft) { 'empty-draft' } elseif ($NoFolder) { 'empty' } elseif ($Smoke) { 'smoke' } else { 'full' }
     $defaults = if ($Factory) { 'factory' } else { 'test' }
     $cpp = if ($SkipCpp) { 'skip' } else { 'include' }
     $graphics = if ($UseSystemGraphics) { 'system' } else { 'software' }
