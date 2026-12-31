@@ -31,7 +31,7 @@
     "prefix": "for",
     "body": [
       "for (int ${1:i} = 0; $1 < ${2:10}; ++$1) {",
-      "    ${3:std::cout << $1 << std::endl;}",
+      "    std::cout << $1 << std::endl;",
       "}"
     ],
     "description": "Перебрать числа"

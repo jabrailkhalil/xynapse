@@ -7,6 +7,7 @@ const languages = [
   ['cpp', 'C++', 'C'],
   ['sql', 'SQL', 'database'],
   ['html', 'HTML + CSS', 'code'],
+  ['kumir', 'КуМир', 'Ку'],
 ];
 
 const icons = {
@@ -59,7 +60,7 @@ function renderHome(webview, extensionUri, vscode, nonce) {
   }
   const resource = file => text(webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, file)));
   const buttons = languages.map(([id, title, badge]) => `
-    <button type="button" class="language" data-language="${id}" title="Создать пустой файл · ${title}">
+    <button type="button" class="language" data-language="${id}" title="Создать пустой файл · ${title}${id === 'kumir' ? ' (учебный запуск .kum)' : ''}">
       <span class="badge" aria-hidden="true">${icons[badge] ? icon(badge) : badge}</span>
       ${title}
     </button>`);

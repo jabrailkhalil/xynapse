@@ -20,6 +20,7 @@ echo 'OK reinstall and student file'
 apt-get install -y --no-install-recommends xvfb xauth xdotool openbox dbus-x11 python3-websocket ca-certificates \
     qemu-system-x86 linux-image-amd64 initramfs-tools e2fsprogs busybox-static cpio kmod zstd
 runuser -u student -- xvfb-run -a /usr/bin/python3 -I -B -u /tmp/linux_runtime.py
+runuser -u student -- /usr/bin/python3 -I -B /opt/xynapse-light/resources/app/school/kumir2/source/verify.py
 
 # Test the files inside the actual DEB with its own Node runtime.
 vm=$(mktemp -d)

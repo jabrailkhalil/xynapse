@@ -1,5 +1,5 @@
 """Offline graphical regression for the disposable Debian guest in linux_vm.sh."""
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -189,6 +189,107 @@ def check_local_picker(ui, wheel, profile):
     ui.expect("611")
 
 
+@contextmanager
+def clipboard(source):
+    # Own the X11 clipboard inside this disposable guest. Keep Tk processing
+    # selection requests until the editor has received the complete program.
+    helper = """import sys, tkinter
+root = tkinter.Tk()
+root.withdraw()
+root.clipboard_clear()
+root.clipboard_append(sys.argv[1])
+root.update()
+print("ready", flush=True)
+root.mainloop()
+"""
+    with subprocess.Popen(["python3", "-I", "-B", "-c", helper, source],
+                          stdout=subprocess.PIPE, text=True) as owner:
+        try:
+            assert owner.stdout.readline().strip() == "ready"
+            yield
+        finally:
+            owner.terminate()
+            owner.wait(timeout=5)
+
+
+def check_kumir(ui):
+    ui.enter("exit")
+    wait_for(lambda: not ui.rows().strip(), "close the shell")
+    ui.click(".editor-actions select.monaco-select-box")
+    time.sleep(1)
+    ui.click(".monaco-select-box-dropdown-container .monaco-list-row", "КуМир")
+    # The dropdown changes before the extension has finished creating a new
+    # untitled document. Wait for the active editor to switch as well.
+    wait_for(lambda: ui.read("""document.getElementById('status.editor.mode')
+      ?.innerText.includes('КуМир') && document.querySelector('.part.editor .tab.active')
+      ?.innerText.includes('Черновик')"""), "Kumir draft activated")
+    time.sleep(1.0)
+    ui.click(".part.editor .monaco-editor .view-lines")
+    wait_for(lambda: ui.read("!!document.activeElement.closest('.part.editor .monaco-editor')"),
+             "Monaco text input focus")
+    time.sleep(0.5)
+    ui.call("Input.insertText", text='алг Проверка\nнач\nвывод "Квадрат ", 7 * 7, нс\nкон')
+    wait_for(lambda: ui.read("document.body.innerText.includes('Квадрат')"), "Kumir draft")
+    ui.click('.editor-actions [aria-label*="Запустить программу"]')
+    ui.expect("Квадрат 49")
+    ui.expect("Программа выполнена.")
+    print("OK Kumir from the language selector on a student desktop")
+    ui.enter("")
+    wait_for(lambda: not ui.rows().strip(), "close result")
+    ui.click(".part.editor .monaco-editor .view-lines")
+    wait_for(lambda: ui.read("!!document.activeElement.closest('.part.editor .monaco-editor')"),
+             "focus for Robot program")
+    # Replace the selected text with a normal X11 paste, as a student would.
+    wait_for(lambda: ui.read("""!!document.querySelector('.part.editor .tab.active')
+       ?.innerText.includes('.kum')"""), "first program saved")
+    ui.key("KeyA", 65, 2, "a")
+    wait_for(lambda: ui.read("""document.querySelectorAll(
+       '.part.editor .monaco-editor .selected-text').length > 0"""), "selected previous program")
+    print("OK selected the saved text in the Kumir editor")
+    robot = (
+        'использовать Робот\nалг Путь\nнач\nнц пока справа свободно\nвправо\n'
+        'закрасить\nкц\nесли клетка закрашена то\nвывод "Готово 123", нс\nвсе\nкон')
+    with clipboard(robot):
+        subprocess.run(["xdotool", "key", "ctrl+v"], check=True, timeout=10)
+        wait_for(lambda: ui.read("""document.querySelector('.editor-actions select[aria-label="Исполнитель"]')
+          ?.selectedOptions[0]?.textContent === 'Робот'"""), "automatic Robot selection")
+    print("OK pasted a Robot program from the X11 clipboard")
+    ui.click('.editor-actions [aria-label*="Запустить программу"]')
+    ui.expect("Готово 123")
+    ui.expect("Программа выполнена.")
+    wait_for(lambda: ui.read("""!!Array.from(document.querySelectorAll('.tab .label-name'))
+             .find(el => el.innerText.includes('Робот'))"""), "Robot view in a separate group")
+    print("OK Robot execution and panel in economy mode")
+    saved = Path.home() / "Documents/Xynapse Light/main.kum"
+    assert saved.read_bytes().startswith(b"\xef\xbb\xbf")
+    # Hand over the active program and field to the installed original IDE.
+    ui.enter("")
+    wait_for(lambda: not ui.rows().strip(), "close Robot result")
+    ui.click(".part.editor .monaco-editor .view-lines")
+    ui.choose("Открыть в КуМир 2")
+
+    def classic():
+        reply = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "main[.]kum"],
+                               stdout=subprocess.PIPE, text=True, timeout=8)
+        for wid in reply.stdout.splitlines():
+            title = subprocess.check_output(["xdotool", "getwindowname", wid], text=True, timeout=6)
+            if "кумир" in title.casefold() and "xynapse" not in title.casefold():
+                return wid
+
+    wid = wait_for(classic, "native KuMir 2 with the same file", timeout=80)
+    pid = subprocess.check_output(["xdotool", "getwindowpid", wid], timeout=8, text=True).strip()
+    args = Path(f"/proc/{pid}/cmdline").read_bytes().decode().strip("\0").split("\0")
+    assert Path(args[0]).name == "kumir2-classic" and args[-1] == str(saved), args
+    scene = Path(next(s.removeprefix("--field=") for s in args if s.startswith("--field=")))
+    assert "10 8" in scene.read_text()
+    subprocess.run(["xdotool", "windowactivate", "--sync", wid, "key", "F9"], timeout=16, check=True)
+    time.sleep(4)
+    assert classic()
+    print("OK full KuMir 2 GUI with the active program and field")
+    subprocess.run(["xdotool", "key", "alt+F4"], timeout=10, check=True)
+    wait_for(lambda: not scene.exists(), "field snapshot released", timeout=35)
+
+
 def gtk_file(wheel):
     def x11(*args):
         return subprocess.check_output(["xdotool", *args], text=True, timeout=15).strip()
@@ -253,10 +354,14 @@ def main(folder):
         exercise(ui, program, wheel)
         check_renderer_sandbox(profile)
         check_local_picker(ui, update, profile)
+        check_kumir(ui)
         assert program.read_text() == text
         print("OK original source unchanged")
     except Exception:
-        print(log.read_text(errors="replace")[-2000:])
+        print("Launcher status", proc.poll())
+        print(log.read_text(errors="replace")[-3800:])
+        for trace in (profile / "logs").rglob("renderer.log"):
+            print("Last renderer events", trace.read_text(errors="replace")[-2000:])
         print("Installed test fixtures", list(profile.rglob("xycheck*.dist-info")))
         for path in (profile / "logs").rglob("*.log"):
             if path.name not in {"main.log", "renderer.log", "exthost.log"}:

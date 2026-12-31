@@ -1,0 +1,124 @@
+--- a/src/actors/robot/cfield.cpp
++++ b/src/actors/robot/cfield.cpp
+@@ -1,3 +1,4 @@
++// Xynapse companion, 2026-12-31: honour both sides of walls and retain Unicode labels in .fil output.
+ #include "cfield.h"
+ #include <assert.h>
+ #include <QDebug>
+@@ -141,7 +142,7 @@
+ 
+ bool ConsoleField::isRightWall() const
+ {
+-	if (roboCol == 0)
++	if (roboCol + 1 >= roboCols)
+ 		return true;
+ 	const CFieldItem &itc = *getItem(roboRow, roboCol);
+ 	const CFieldItem &itn = *getItem(roboRow, roboCol + 1);
+@@ -182,7 +183,7 @@
+ bool ConsoleField::goRight()
+ {
+ 	qDebug() << "R Row " << roboRow << " Col " << roboCol;
+-	if (getItem(roboRow, roboCol)->rightWall) {
++	if (isRightWall()) {
+ 		return false;
+ 	}
+ 	roboCol++;
+@@ -239,22 +240,16 @@
+ 			if (item.isEmpty(wMask)) {
+ 				continue;
+ 			}
+-			char uChar = item.upChar.cell();
+-			if (uChar == ' ')
+-				uChar = '$';
+-			char dChar = item.downChar.cell();
+-			if (dChar == ' ')
+-				dChar = '$';
+-			char mark = item.mark ? '1' : '0';
+-			char color = item.isColored ? '1' : '0';
+-			sprintf(
+-				ctmp, "%d %d %d %c %f %f %c %c %c\n",
+-				x, y,
+-				item.getWalls() & ~wMask, color,
+-				item.radiation, item.temperature,
+-				uChar, dChar, mark
+-			);
+-			stream.write(ctmp);
++			QStringList line;
++			line << QString::number(x) << QString::number(y)
++			     << QString::number(item.getWalls() & ~wMask)
++			     << QString::number(item.isColored ? 1 : 0)
++			     << QString::number(item.radiation, 'g', 9) << QString::number(item.temperature, 'g', 9)
++			     << (item.upChar == ' ' ? QString("$") : QString(item.upChar))
++			     << (item.downChar == ' ' ? QString("$") : QString(item.downChar))
++			     << QString::number(item.mark ? 1 : 0);
++			const QByteArray bytes = line.join(" ").toUtf8() + '\n';
++			if (stream.write(bytes) != bytes.size()) return 1;
+ 		}
+ 	}
+ 
+@@ -334,12 +329,12 @@
+ 
+ 	// koordinaty robota
+ 	// proverka
+-	if ((l_List[0]).toInt() < 0 || (l_List[1]).toInt() < 0) {
++	if (l_List.count() != 2 || (l_List[0]).toInt() < 0 || (l_List[1]).toInt() < 0) {
+ 		stream->close();
+ 		return 6;
+ 	}
+ 
+-	if ((l_List[0]).toInt() > SizeX || (l_List[1]).toInt() > SizeY) {
++	if ((l_List[0]).toInt() >= SizeX || (l_List[1]).toInt() >= SizeY) {
+ 		stream->close();
+ 		return 6;
+ 	}
+@@ -385,7 +380,7 @@
+ 			return -NStrok;
+ 		};
+ 
+-		if (CurX < 0 || CurX > SizeX || CurY < 0 || CurY > SizeY) {
++		if (CurX < 0 || CurX >= SizeX || CurY < 0 || CurY >= SizeY) {
+ 
+ 			stream->close();
+ 			return -NStrok;
+@@ -503,13 +498,13 @@
+ 
+ 	// koordinaty robota
+ 
+-	if ((l_List[0]).toInt() < 0 || (l_List[1]).toInt() < 0) {
++	if (l_List.count() != 2 || (l_List[0]).toInt() < 0 || (l_List[1]).toInt() < 0) {
+ 
+ 		stream->close();
+ 		return - NStrok;
+ 	}
+ 
+-	if ((l_List[0]).toInt() > SizeY || (l_List[1]).toInt() > SizeX) {
++	if ((l_List[0]).toInt() >= SizeY || (l_List[1]).toInt() >= SizeX) {
+ 
+ 		stream->close();
+ 		return - NStrok;
+@@ -543,7 +538,7 @@
+ 		}
+ 		CurX = l_List[1].toInt();
+ 		CurY = l_List[0].toInt();
+-		if (CurX < 0 || CurX > SizeX || CurY < 0 || CurY > SizeY) {
++		if (CurX < 0 || CurX >= SizeX || CurY < 0 || CurY >= SizeY) {
+ 			qDebug() << "Out of field";
+ 			stream->close();
+ 			return -NStrok;
+--- a/src/actors/robot/robotmodule.cpp
++++ b/src/actors/robot/robotmodule.cpp
+@@ -1,3 +1,4 @@
++// Xynapse companion, 2026-12-31: report an invalid Robot field instead of silently using another field.
+ /*
+ This file is generated, but you can safely change it
+ until you run "gen_actor_source.py" with "--project" flag.
+@@ -315,7 +316,8 @@
+ 		qDebug() << "Robot: Console mode";
+ 		curConsoleField = new ConsoleField(10, 15);
+ 		if (!fName.isEmpty()) {
+-			qDebug() << "LOAD FIELD ERR CODE:" << curConsoleField->loadFromFile(fName);
++			const int err = curConsoleField->loadFromFile(fName);
++			if (err != 0) return QString::fromUtf8("Не удалось открыть обстановку Робота: ") + fName;
+ 		}
+ 		return "";
+ 	}

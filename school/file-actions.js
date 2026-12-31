@@ -80,6 +80,10 @@ function installLightTextSize(part) {
 // Native editor actions stay in the original tab strip. Selecting a language
 // switches documents. It never rewrites the language of a populated buffer.
 {
+  MenuRegistry.appendMenuItem(MenuId.GlobalActivity, {
+    command: { id: 'xynapseLight.settings', title: 'Настройки Light…' },
+    group: '1_command', order: 0
+  });
   const languages = new MenuId('XynapseLightLanguages');
   const run = new MenuId('XynapseLightRun');
   const track = ContextKeyExpr.has('xynapseLight.track');
@@ -99,6 +103,26 @@ function installLightTextSize(part) {
       group: 'languages', order: ++order
     });
   }
+  const kumir = ContextKeyExpr.equals('xynapseLight.track', 'kumir');
+  const actors = new MenuId('XynapseLightActors');
+  MenuRegistry.appendMenuItem(MenuId.EditorTitle, {
+    submenu: actors, isSelection: true, title: 'Исполнитель',
+    when: kumir, group: 'navigation', order: 0.15
+  });
+  for (const [id, label] of [['none', 'Без исполнителя'], ['robot', 'Робот'],
+    ['turtle', 'Черепаха'], ['draftsman', 'Чертёжник']]) {
+    const command = 'xynapseLight.actor.' + id;
+    CommandsRegistry.registerCommand(command, accessor =>
+      accessor.get(ICommandService).executeCommand('xynapseLight.selectActor', id));
+    MenuRegistry.appendMenuItem(actors, {
+      command: { id: command, title: label, toggled: ContextKeyExpr.equals('xynapseLight.actor', id) },
+      group: 'actors', order: ++order
+    });
+  }
+  MenuRegistry.appendMenuItem(actors, {
+    command: { id: 'xynapseLight.kumirExternal', title: 'Все исполнители…', precondition: ready },
+    group: 'actors', order: ++order
+  });
   const python = ContextKeyExpr.equals('xynapseLight.track', 'python');
   const debug = ContextKeyExpr.equals('xynapseLight.pythonSession', 'debug');
   const repl = ContextKeyExpr.equals('xynapseLight.pythonSession', 'repl');
@@ -129,6 +153,18 @@ function installLightTextSize(part) {
   action('repl', 'Консоль Python', ContextKeyExpr.and(python, repl.negate()), 5);
   action('restartRepl', 'Перезапустить консоль', repl, 6);
   action('packages', 'Установить библиотеку…', python, 7);
+  action('importModule', 'Подключить библиотеку из файла…', ContextKeyExpr.or(
+    ...['javascript', 'typescript', 'cpp'].map(id => ContextKeyExpr.equals('xynapseLight.track', id))), 9);
+  action('actorPanel', 'Поле исполнителя', kumir, 1);
+  action('openField', 'Открыть обстановку Робота…', kumir, 2);
+  action('saveField', 'Сохранить обстановку как…', ContextKeyExpr.and(kumir, ContextKeyExpr.equals('xynapseLight.actor', 'robot')), 3);
+  action('kumirCheck', 'Проверить в КуМир 2', kumir, 4);
+  action('kumirExternal', 'Открыть в КуМир 2…', kumir, 5);
+  action('kumirTeacher', 'КуМир 2 для учителя…', kumir, 6);
+  MenuRegistry.appendMenuItem(run, {
+    command: { id: 'xynapseLight.settings', title: 'Настройки Light…' },
+    group: '3_tools', order: 2
+  });
   MenuRegistry.appendMenuItem(run, {
     command: { id: 'xynapseLight.terminal', title: 'Открыть терминал' },
     group: '3_tools', order: 1
@@ -144,7 +180,7 @@ function observeLightActions(control, actions) {
     if (deferred) return;
     const root = control.editorActionsToolbar?.getElement();
     const expanded = root?.querySelector(
-      '[aria-expanded="true"]:is([aria-label="Выбрать язык"], [aria-label="Параметры запуска"])'
+      '[aria-expanded="true"]:is([aria-label="Выбрать язык"], [aria-label="Исполнитель"], [aria-label="Параметры запуска"])'
     );
     if (!expanded) return control.updateEditorActionsToolbar();
     deferred = new MutationObserver(() => {
@@ -202,7 +238,7 @@ CommandsRegistry.registerCommand('xynapseLight.saveDraft', async (accessor, orig
   const pane = editors.activeEditorPane;
   const model = editor?.getModel?.();
   if (!trust.isWorkspaceTrusted() || source?.scheme !== 'untitled' || target?.scheme !== 'file' ||
-      target.authority || target.query || target.fragment || !/\.(py|js|ts|cpp|sql|html)$/i.test(target.path) ||
+      target.authority || target.query || target.fragment || !/\.(py|js|ts|cpp|sql|html|kum)$/i.test(target.path) ||
       source.toString() !== input?.resource?.toString() || source.toString() !== model?.uri?.toString()) return;
   const draft = textFiles.untitled.get(source);
   if (!draft || draft.textEditorModel !== model) return;
@@ -210,8 +246,10 @@ CommandsRegistry.registerCommand('xynapseLight.saveDraft', async (accessor, orig
   const [replacement, content] = await Promise.all([
     resolver.resolveTextEditor({ resource: target }), files.readFile(target)
   ]);
+  const written = content.value.toString();
+  const expected = () => (/\.kum$/i.test(target.path) ? '\uFEFF' : '') + model.getValue();
   if (!replacement || editors.activeEditor !== input || editors.activeEditorPane !== pane ||
-      model.isDisposed() || model.getVersionId() !== ver || content.value.toString() !== model.getValue() ||
+      model.isDisposed() || model.getVersionId() !== ver || written !== expected() ||
       editors.isOpened({ resource: target, typeId: replacement.typeId })) return;
   await editors.replaceEditors([{
     editor: input, replacement, forceReplaceDirty: true,
@@ -221,7 +259,7 @@ CommandsRegistry.registerCommand('xynapseLight.saveDraft', async (accessor, orig
   // Follow the normal Save As lifecycle. A dirty working copy left behind
   // here would be reopened by the workbench after its tab was replaced.
   if (textFiles.untitled.get(source) === draft && !model.isDisposed()) {
-    if (model.getVersionId() !== ver || content.value.toString() !== model.getValue()) return;
+    if (model.getVersionId() !== ver || written !== expected()) return;
     await draft.revert();
     textFiles.untitled.notifyDidSave(source, target);
   }

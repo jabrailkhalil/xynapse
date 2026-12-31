@@ -1,3 +1,27 @@
+/* A split actor view needs room for the program name and the Run button.
+   Keep file actions in the File menu on very narrow editor groups. */
+.editor-group-container > .title:has(.editor-actions [aria-label="Исполнитель"]) {
+  container: kumir-strip / inline-size;
+}
+@container kumir-strip (min-width: 601px) {
+  .editor-actions .monaco-select-box[aria-label="Исполнитель"] { min-width: 146px; }
+}
+@container kumir-strip (max-width: 600px) {
+  .editor-actions .action-item:has(> .action-label:is(.codicon-new-file, .codicon-go-to-file, .codicon-save, .codicon-split-horizontal, .codicon-layout-sidebar-right)) {
+    display: none !important;
+  }
+  .editor-actions .monaco-select-box { max-width: 104px; }
+}
+@container kumir-strip (max-width: 430px) {
+  .editor-actions .action-item:has(> .action-label[aria-label*="Разбить содержимое"]) { display: none !important; }
+  .editor-actions .monaco-select-box { max-width: 94px; }
+  .editor-actions .monaco-dropdown-with-default:has([aria-label="Параметры запуска"]) > .action-container > .action-label {
+    font-size: 0 !important;
+    gap: 0 !important;
+    padding-inline: 8px !important;
+  }
+}
+
 /* Only the Light split button. Keep the tab strip and the selected theme. */
 .editor-actions .monaco-dropdown-with-default:has([aria-label="Параметры запуска"]) {
   background-color: var(--vscode-dropdown-background);

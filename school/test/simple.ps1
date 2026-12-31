@@ -23,6 +23,9 @@ param(
     [Parameter(Mandatory)][string]$Playwright,
     [switch]$UseSystemGraphics,
     [switch]$Factory,
+    [switch]$Features,
+    [switch]$Actors,
+    [ValidateSet('on','off')][string]$Economy,
     [switch]$Edges,
     [switch]$Zoom,
     [switch]$Session,
@@ -139,6 +142,10 @@ $arguments = @(
 if (!$Archive) { $arguments += "--user-data-dir=$profile" }
 if (-not $PortableProfile) { $arguments += "--extensions-dir=$run\extensions" }
 if (-not $UseSystemGraphics) { $arguments += '--disable-gpu' }
+if ($Economy) {
+    New-Item -ItemType Directory -Path "$profile\User" -Force | Out-Null
+    @{ 'xynapseLight.economy' = $Economy } | ConvertTo-Json | Set-Content -LiteralPath "$profile\User\settings.json" -Encoding utf8
+}
 if ($DirectFile) {
     $defaults = (Get-Content -Raw -LiteralPath "$resources\product.json" | ConvertFrom-Json).configurationDefaults
     if ($arguments -contains '--disable-workspace-trust' -or
@@ -160,7 +167,7 @@ if ($DirectFile) {
 }
 foreach ($arg in $arguments) { $launch.ArgumentList.Add($arg) }
 $graphics = if ($UseSystemGraphics) { 'system' } else { 'software' }
-$modes = if ($Terminal) { 'terminal' } elseif ($Session) { 'session' } elseif ($Library) { 'library' } elseif ($Zoom) {
+$modes = if ($Actors) { 'actors' } elseif ($Features -and $Economy -eq 'on') { 'economy-tools' } elseif ($Economy) { "measure-$Economy" } elseif ($Features) { 'features' } elseif ($Terminal) { 'terminal' } elseif ($Session) { 'session' } elseif ($Library) { 'library' } elseif ($Zoom) {
     if ($Relaunch) { 'zoom','zoom-relaunch' } else { 'zoom' }
 } elseif ($ProtectedFile) {
     'protected-' + $ProtectedFile.ToLowerInvariant()
@@ -191,6 +198,7 @@ foreach ($mode in $modes) {
         }
         Remove-Item -LiteralPath $devTools
     }
+    $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $process = [Diagnostics.Process]::Start($launch)
     try {
         $limit = [DateTime]::UtcNow.AddSeconds(40)
@@ -204,7 +212,7 @@ foreach ($mode in $modes) {
         if ($target[1] -notmatch '^/devtools/browser/[a-zA-Z0-9-]+$') { throw 'Invalid DevTools path.' }
         $previousEndpoint = $target[1]
         $endpoint = 'ws://127.0.0.1:' + [int]$target[0] + $target[1]
-        & node "$PSScriptRoot\simple.cjs" $Playwright $run $endpoint $version $graphics $mode
+        & node "$PSScriptRoot\simple.cjs" $Playwright $run $endpoint $version $graphics $mode $process.Id $started
         if ($LASTEXITCODE -ne 0) { throw "School UI test failed in $mode. See reports in $run" }
         if ($mode -eq 'interrupt') {
             # Only the Process object we started, with a unique, disposable

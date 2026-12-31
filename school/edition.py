@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from workbench import HERE, read, write, replace
 from localization import install_language, translate_core
 from light_modules import keep_file
+from light_services import install_services
 
 PRIOR = "Xynapse-Light-portable-win32-x64-1.108.1.zip"
 PRIOR_HASH = "3abb7c5857e000fe552be0e1820ac0a3182902659756b715ad966a3f2fb8d041"
@@ -79,6 +80,7 @@ def apply(stage, version):
                      '            cli: options.lightRestricted ? { ...this.environmentMainService.args, lightRestricted: true } : this.environmentMainService.args,\n'
                      '            forceNewWindow: options.forceNewWindow,')
     native = install_language(app, native)
+    install_services(app)
     subprocess.run(["node", "--check", app / 'out/vs/workbench/api/node/extensionHostProcess.js'], check=True)
     main.write_text(native, encoding='utf-8', newline='\n')
     subprocess.run(["node", "--check", main], check=True)
@@ -109,10 +111,10 @@ def apply(stage, version):
     code = replace(code, '      this.actionToolBarElement = append(this.rightContent, $("div.action-toolbar-container"));',
                    '      installLightTextSize(this);\n      this.actionToolBarElement = append(this.rightContent, $("div.action-toolbar-container"));')
     # Give the native selection control an accessible name. Anchor its popup
-    # to the window so the editor tab strip cannot clip the six language rows.
+    # to the window so the editor tab strip cannot clip the language rows.
     code = replace(code, 'ariaLabel: action.tooltip, optionsAsChildren: true, useCustomDrawn:',
-                   'ariaLabel: action.item.submenu.id === "XynapseLightLanguages" ? action.label : action.tooltip, '
-                   'optionsAsChildren: action.item.submenu.id !== "XynapseLightLanguages", useCustomDrawn:')
+                   'ariaLabel: ["XynapseLightLanguages", "XynapseLightActors"].includes(action.item.submenu.id) ? action.label : action.tooltip, '
+                   'optionsAsChildren: !["XynapseLightLanguages", "XynapseLightActors"].includes(action.item.submenu.id), useCustomDrawn:')
     code = replace(code, '  setTitle(title) {\n    if (!this._hover && title)',
                    '  setTitle(title) {\n    if (this.selectBoxOptions.ariaLabel === "Выбрать язык") title = "Выбрать язык программы";\n    if (!this._hover && title)')
     # Editor context changes as focus enters a menu. A toolbar refresh at

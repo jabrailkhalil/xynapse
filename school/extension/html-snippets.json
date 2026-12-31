@@ -1,0 +1,27 @@
+{
+  "Страница на русском языке": {
+    "prefix": "page",
+    "body": [
+      "<!doctype html>",
+      "<html lang=\"ru\">",
+      "<head>",
+      "\t<meta charset=\"utf-8\">",
+      "\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+      "\t<title>${1:Моя страница}</title>",
+      "</head>",
+      "<body>",
+      "\t<h1>$1</h1>",
+      "\t$0",
+      "</body>",
+      "</html>"
+    ],
+    "description": "Страница на русском языке"
+  },
+  "Подключить таблицу стилей": {
+    "prefix": "stylefile",
+    "body": [
+      "<link rel=\"stylesheet\" href=\"${1:style.css}\">$0"
+    ],
+    "description": "Подключить таблицу стилей"
+  }
+}

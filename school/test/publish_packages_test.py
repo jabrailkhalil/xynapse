@@ -30,6 +30,82 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(list(self.current.iterdir()), [self.original])
         self.assertEqual(self.original.read_bytes(), b"value = 7\n")
 
+    def installed(self, *names):
+        (self.pending / "extra.py").unlink()
+        info = self.current / "lesson-1.0.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_bytes(b"Name: lesson\nVersion: 1.0\n")
+        rows = [*names, info.name + "/METADATA", info.name + "/RECORD"]
+        (info / "RECORD").write_text("".join(row + ",,\n" for row in rows), encoding="utf-8")
+        return info
+
+    def test_missing_record_never_removes_files(self):
+        info = self.installed("original.py")
+        (info / "RECORD").unlink()
+        with self.assertRaisesRegex(ValueError, "XY_LIGHT_INCOMPLETE"):
+            module.publish(self.pending, self.current, info.name)
+        self.assertTrue(info.is_dir())
+        self.assertTrue(self.original.is_file())
+
+    def test_unrecorded_metadata_cancels_removal(self):
+        info = self.installed("original.py")
+        unlisted = info / "notes.txt"
+        unlisted.write_bytes(b"do not lose")
+        with self.assertRaisesRegex(ValueError, "XY_LIGHT_INCOMPLETE"):
+            module.publish(self.pending, self.current, info.name)
+        self.assertEqual(unlisted.read_bytes(), b"do not lose")
+        self.assertTrue(self.original.is_file())
+
+    def test_removal_cannot_discard_unowned_directory_or_escape_profile(self):
+        protected = self.root / "student.py"
+        protected.write_bytes(b"value = 12\n")
+        unknown = self.current / "student" / "work.py"
+        unknown.parent.mkdir()
+        unknown.write_bytes(b"value = 42\n")
+        info = self.installed("../student.py", "student", str(protected))
+        module.publish(self.pending, self.current, info.name)
+        self.assertFalse(info.exists())
+        self.assertEqual(self.original.read_bytes(), b"value = 7\n")
+        self.assertEqual(protected.read_bytes(), b"value = 12\n")
+        self.assertEqual(unknown.read_bytes(), b"value = 42\n")
+
+    def test_locked_removal_restores_original_profile(self):
+        info = self.installed("original.py")
+        rename = Path.rename
+
+        def locked(path, dest):
+            if path == self.pending:
+                raise PermissionError("locked")
+            return rename(path, dest)
+
+        with patch.object(Path, "rename", locked), self.assertRaises(PermissionError):
+            module.publish(self.pending, self.current, info.name)
+        self.assertTrue((info / "RECORD").exists())
+        self.assertEqual(self.original.read_bytes(), b"value = 7\n")
+        self.assertFalse(any(self.root.glob("*.previous")))
+
+    def test_pip_launcher_record_only_matches_profile_bin(self):
+        info = self.installed("../../bin/student.exe")
+        external = self.root / "bin" / "student.exe"
+        internal = self.current / "bin" / "student.exe"
+        for file in (internal, external):
+            file.parent.mkdir()
+            file.write_bytes(b"fixture")
+        module.publish(self.pending, self.current, info.name)
+        self.assertFalse(internal.exists())
+        self.assertEqual(external.read_bytes(), b"fixture")
+
+    def test_inactive_dependency_is_not_a_blocker(self):
+        info = self.installed("original.py")
+        other = self.current / "paint-1.0.dist-info"
+        other.mkdir()
+        (other / "RECORD").write_bytes(b"paint-1.0.dist-info/METADATA,,\n")
+        (other / "METADATA").write_bytes(
+            b"Name: paint\nVersion: 1.0\nRequires-Dist: lesson; python_version < '2'\n")
+        module.publish(self.pending, self.current, info.name)
+        self.assertTrue((other / "METADATA").exists())
+        self.assertFalse(self.original.exists())
+
     def test_locked_switch_rolls_back(self):
         rename = Path.rename
 

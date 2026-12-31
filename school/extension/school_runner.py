@@ -60,8 +60,8 @@ def prepare_console():
     # at exit. Children inherit membership in the job, never the handle.
 
 
-def console_program(command, file, env):
-    """Provide UTF-8 lines to GUI Node and narrow Windows C++ streams."""
+def console_program(command, file, env, encoding="utf-8"):
+    """Bridge the UTF-8 terminal and programs with narrow input and output streams."""
     import codecs
     from threading import Thread
 
@@ -70,7 +70,7 @@ def console_program(command, file, env):
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0,
     ) as child:
         def output():
-            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            decoder = codecs.getincrementaldecoder(encoding)(errors="replace")
             for chunk in iter(lambda: child.stdout.read(8192), b""):
                 sys.stdout.write(decoder.decode(chunk))
             sys.stdout.write(decoder.decode(b"", final=True))
@@ -80,7 +80,7 @@ def console_program(command, file, env):
                 for line in sys.stdin:
                     if child.poll() is not None:
                         return
-                    child.stdin.write(line.encode("utf-8"))
+                    child.stdin.write(line.encode(encoding, errors="replace"))
                 child.stdin.close()
 
         reader = Thread(target=output, daemon=True)
@@ -132,8 +132,20 @@ def run(file):
         ).returncode
 
     suffix = file.suffix.lower()
-    if suffix in (".py", ".sql"):
+    if suffix in (".py", ".sql", ".kum"):
         python = (sys.executable, "-I", "-B", "-X", "utf8", "-u")
+        if suffix == ".kum":
+            kod = os.environ.get("XY_LIGHT_KUMIR_KOD")
+            if kod:
+                home = Path(__file__).resolve().parents[2] / "school/kumir2/bin"
+                binary = home / ("kumir2-run.exe" if os.name == "nt" else "kumir2-run")
+                command = (binary, "-p", kod)
+                if os.name == "nt":
+                    return console_program(command, file, env, "cp866")
+                return invoke(*command), None
+            folder = os.environ.get("XY_LIGHT_KUMIR_DIR")
+            extra = ("--actors", folder) if folder else ()
+            return invoke(*python, Path(__file__).with_name("kumir_runner.py"), file, *extra), None
         if suffix == ".sql":
             return invoke(*python, Path(__file__).with_name("sql_runner.py"), file), None
         return invoke(*python, "-c", PYTHON_SCRIPT, os.environ.get("XY_LIGHT_PACKAGES", ""), file), None

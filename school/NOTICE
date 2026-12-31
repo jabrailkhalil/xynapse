@@ -23,3 +23,35 @@ https://github.com/mingw-w64/mingw-w64/tree/6bbf64ca2c67b4571e8bd46024f6cdfe2f9c
 
 Sources, distribution versions and archive hashes are recorded in school/
 in the corresponding source release at https://github.com/jabrailkhalil/xynapse.
+
+KuMir 2.1.0-rc11 for Windows, published by FGU FNTS NIISI RAN, is distributed
+as a separate application under resources/app/school/kumir2. The original
+Russian agreement and matching source are in LICENSE_RU.rtf and src/ there.
+See resources/app/school/kumir2-notices for the KuMir and Qt license texts.
+The Qt 5.6.3 shared libraries can be replaced independently of Xynapse Light.
+Qt source archive https://download.qt.io/new_archive/qt/5.6/5.6.3/single/
+
+Indent guides in extensions/xynapse-school/decorations.js adapt Indent Rainbow
+https://github.com/oderwat/vscode-indent-rainbow/tree/5371fe88cfc571ec9e0ba86b7dbca3dcf31bd873
+
+MIT License
+
+Copyright (c) 2016 Hans Raaf
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

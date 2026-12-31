@@ -81,6 +81,23 @@ module.exports = async function testLibrary({
   await capture('library-installed');
   pass('Install an offline wheel from the Run menu to the active student profile');
 
+  // Reopening the menu must not contact PyPI or reinstall the wheel.
+  await runArrow().click({ timeout: 4500 });
+  await install.waitFor({ timeout: 4000 });
+  await delay(280);
+  await install.click({ timeout: 4000 });
+  const rows = page.locator('.quick-input-widget:visible .monaco-list-row:visible');
+  const installed = rows.filter({ hasText: 'xylocalcheck' }).first();
+  await installed.waitFor({ timeout: 5000 });
+  assert.match(await installed.innerText(), /1\.0/);
+  await installed.click();
+  const remove = rows.filter({ hasText: 'Удалить из профиля' }).first();
+  await remove.waitFor({ timeout: 4000 });
+  await page.keyboard.press('Escape');
+  await remove.waitFor({ state: 'hidden', timeout: 4000 });
+  assert.equal(fs.readFileSync(destination, 'utf8').trim(), 'answer = 42');
+  pass('Installed libraries show their versions and Escape leaves the profile intact');
+
   await finishRun('library-import', 'Ответ 42', 10000);
   const program = await saved('py', normal);
   assert.equal(basename(program), 'main.py');

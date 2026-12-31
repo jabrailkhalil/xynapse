@@ -44,20 +44,29 @@ function syntaxMessage(message, type) {
 }
 
 function diagnostics(context) {
-  const collection = languages.createDiagnosticCollection('Python');
+  const collection = languages.createDiagnosticCollection('Xynapse Light');
+  const saveOnly = require('./preferences').economy(vscode);
+  const enabled = () => workspace.getConfiguration('xynapseLight').get('liveDiagnostics', true);
   let timer;
   let active;
+  let savedDraft;
   function cancel() {
     clearTimeout(timer);
     active?.kill();
     active = undefined;
   }
-  function queue() {
+  function queue(saved = false) {
     cancel();
     const doc = window.activeTextEditor?.document;
-    if (!doc || doc.languageId !== 'python' || !workspace.isTrusted ||
+    if (!doc || !['python', 'kumir'].includes(doc.languageId) || !workspace.isTrusted ||
         !['file', 'untitled'].includes(doc.uri.scheme)) return;
+    if (saveOnly && savedDraft?.uri === doc.uri.toString()) {
+      saved = !doc.isDirty && Date.now() < savedDraft.until;
+      savedDraft = undefined;
+    }
+    if (saveOnly && saved !== true && !doc.isDirty) return;
     collection.delete(doc.uri);
+    if (!enabled() || (saveOnly && saved !== true)) return;
     const version = doc.version;
     timer = setTimeout(() => {
       if (doc.isClosed || doc.version !== version) return;
@@ -65,19 +74,23 @@ function diagnostics(context) {
       const source = doc.getText();
       if (!source.trim()) return;
       // The submitted code is parsed in isolated mode, never imported or executed.
+      const kumir = doc.languageId === 'kumir';
+      const args = kumir ? [path.join(__dirname, 'kumir_runner.py'), '--check'] : ['-c', parse];
       const child = tool(binaries.python,
-        ['-I', '-S', '-B', '-X', 'utf8', '-c', parse], source, output => {
+        ['-I', '-S', '-B', '-X', 'utf8', ...args], source, output => {
           if (active !== child || doc.isClosed || doc.version !== version || !output) return;
           let data;
           try { data = JSON.parse(output); } catch { return; }
+          if (!Array.isArray(data) || data.length !== 4) return;
           const [line, col, message, type] = data;
+          if (!Number.isInteger(line) || !Number.isInteger(col) || typeof message !== 'string') return;
           const row = doc.lineAt(Math.min(doc.lineCount - 1, Math.max(line - 1, 0)));
           const offset = Array.from(row.text).slice(0, Math.max(0, col - 1)).join('').length;
-          const start = Math.min(offset, Math.max(0, row.text.length - 1));
-          const range = new Range(row.lineNumber, start, row.lineNumber, Math.min(row.text.length, start + 1));
+          const start = kumir ? row.firstNonWhitespaceCharacterIndex : Math.min(offset, Math.max(0, row.text.length - 1));
+          const range = new Range(row.lineNumber, start, row.lineNumber, kumir ? row.text.length : Math.min(row.text.length, start + 1));
           const problem = new vscode.Diagnostic(range, syntaxMessage(message, type), vscode.DiagnosticSeverity.Error);
-          problem.code = type;
-          problem.source = 'Python';
+          if (!kumir) problem.code = type;
+          problem.source = kumir ? 'КуМир' : 'Python';
           collection.set(doc.uri, [problem]);
         });
       active = child;
@@ -86,6 +99,15 @@ function diagnostics(context) {
 
   context.subscriptions.push(collection, { dispose: cancel },
     window.onDidChangeActiveTextEditor(queue), workspace.onDidGrantWorkspaceTrust(queue),
+    workspace.onDidSaveTextDocument(doc => {
+      if (saveOnly && doc === window.activeTextEditor?.document) queue(true);
+    }),
+    workspace.onDidChangeConfiguration(event => {
+      if (!event.affectsConfiguration('xynapseLight.liveDiagnostics')) return;
+      cancel();
+      collection.clear();
+      queue();
+    }),
     workspace.onDidChangeTextDocument(event => {
       if (event.contentChanges.length && event.document === window.activeTextEditor?.document) queue();
     }),
@@ -109,6 +131,29 @@ function diagnostics(context) {
       }
     }));
   queue();
+
+  // First Save reserves a new filename and swaps the untitled tab. This does
+  // not fire onDidSaveTextDocument. The active editor event may arrive later.
+  const onSaved = uri => {
+    if (!saveOnly || !uri || uri.scheme !== 'file') return;
+    savedDraft = { uri: uri.toString(), until: Date.now() + 3000 };
+    if (window.activeTextEditor?.document.uri.toString() === savedDraft.uri) queue();
+  };
+  // A manual check supersedes any unfinished preview for the same source.
+  onSaved.native = (doc, issues) => {
+    cancel();
+    savedDraft = undefined;
+    collection.set(doc.uri, issues.map(issue => {
+      const row = doc.lineAt(Math.max(0, Math.min(doc.lineCount - 1, issue.line - 1)));
+      const start = Math.min(row.text.length, Math.max(0, issue.start - 1));
+      const end = Math.min(row.text.length, Math.max(start + 1, issue.end));
+      const problem = new vscode.Diagnostic(new Range(row.lineNumber, start, row.lineNumber, end),
+        issue.message, vscode.DiagnosticSeverity.Error);
+      problem.source = 'КуМир 2';
+      return problem;
+    }));
+  };
+  return onSaved;
 }
 
 module.exports = { diagnostics };

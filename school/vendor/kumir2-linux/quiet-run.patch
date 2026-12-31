@@ -1,0 +1,137 @@
+--- a/src/tools/run/main.cpp
++++ b/src/tools/run/main.cpp
+@@ -1,3 +1,4 @@
++// Xynapse companion, 2026-12-31: omit tracing from release stderr; retain all error diagnostics.
+ #include <stdlib.h>
+ #include <algorithm>
+ #include <fstream>
+@@ -154,14 +155,11 @@
+ 				nmo = true; // no more options
+ 			} else if (arg == minus_t || arg == minus_minus_testing) {
+ 				testingMode = true;
+-				fprintf(stderr, "Testing mode on\n");
+ 			} else if (arg == minus_p || arg == minus_minus_pipe) {
+ 				quietMode = true;
+-				fprintf(stderr, "Quiet mode on\n");
+ 			} else if (arg == minus_ansi) {
+ 				LOCALE = CP1251;
+ 				IO::setLocaleEncoding(LOCALE);
+-				fprintf(stderr, "CP1251 locale on\n");
+ 			} else {
+ 				fprintf(stderr, "Unknown option '%s' ignored\n", argvi);
+ 			}
+@@ -175,9 +173,6 @@
+ 		}
+ 	}
+ 
+-	fprintf(stderr, "Arguments parsed, pname='%s'\n", programName.c_str());
+-	for (size_t i = 0; i < args.size(); i++)
+-		fprintf(stderr, "arg[%u] = '%s'\n", (unsigned int) i, args[i].c_str());
+ 
+ 	if (programName.empty()) {
+ 		usage(argv[0]);
+@@ -190,27 +185,21 @@
+ 		return 1;
+ 	}
+ 
+-	fprintf(stderr, "Program loaded\n");
+ 
+ 	Bytecode::Data programData;
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	Bytecode::bytecodeFromDataStream(programFile, programData);
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	programFile.close();
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 	// Check if it's possible to run using regular runtime
+ 	bool hasPluginDependency =
+ 		0 != std::count_if(programData.d.begin(), programData.d.end(), IsPluginExtern);
+ 
+-	fprintf(stderr, "plugins dependency: %d \n", (int) hasPluginDependency);
+ 
+ 	if (hasPluginDependency) {
+ 		fprintf(stderr, "program has plugin dependencies, run it by kumir2-xrun instead\n");
+ 		return 127;
+ 	}
+ 
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	// Prepare runner
+ 	VM::KumirVM vm;
+ 	VM::Console::InputFunctor inputFunctor;
+@@ -220,16 +209,13 @@
+ 	getMainArgumentFunctor.setQuietMode(quietMode);
+ 	returnMainValueFunctor.setQuietMode(quietMode);
+ 
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 	inputFunctor.setLocale(LOCALE);
+ 	outputFunctor.setLocale(LOCALE);
+ 	getMainArgumentFunctor.setLocale(LOCALE);
+ 	returnMainValueFunctor.setLocale(LOCALE);
+ 
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	getMainArgumentFunctor.init(argc, argv);
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 	vm.setFunctor(&inputFunctor);
+ 	vm.setFunctor(&outputFunctor);
+@@ -237,7 +223,6 @@
+ 	vm.setFunctor(&returnMainValueFunctor);
+ 	vm.setConsoleInputBuffer(&inputFunctor);
+ 	vm.setConsoleOutputBuffer(&outputFunctor);
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 	String progName = fromLocale(programName);
+ 	String programPath = Files::getAbsolutePath(progName);
+@@ -247,22 +232,18 @@
+ 		programDir = programPath.substr(0, slashPos);
+ 	}
+ 
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	vm.setProgramDirectory(programDir);
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 	String LOAD_ERROR = L"ОШИБКА ЗАГРУЗКИ ПРОГРАММЫ: ";
+ 	String setProgramError;
+ 
+ 	vm.setProgram(programData, true, progName, &setProgramError);
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 	if (setProgramError.length() > 0) {
+ 		String message = LOAD_ERROR + setProgramError;
+ 		return showErrorMessage(message, 126);
+ 	}
+ 
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	if (testingMode) {
+ 		if (!vm.hasTestingAlgorithm()) {
+ 			String NO_TESTING = L"В ПРОГРАММЕ НЕТ ТЕСТОВОГО АЛГОРИТМА";
+@@ -270,20 +251,14 @@
+ 		}
+ 		vm.setEntryPoint(VM::KumirVM::EP_Testing);
+ 	}
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	vm.reset();
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 	vm.setDebugOff(true);
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 
+ 
+ 	// Main loop
+ 	while (vm.hasMoreInstructions()) {
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 		vm.evaluateNextInstruction();
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 		if (vm.error().length() > 0) {
+-	fprintf(stderr, "%s: %d \n", __FILE__, __LINE__);
+ 			String RUNTIME_ERROR = L"ОШИБКА ВЫПОЛНЕНИЯ: ";
+ 			String RUNTIME_ERROR_AT = L"ОШИБКА ВЫПОЛНЕНИЯ В СТРОКЕ ";
+ 			String COLON = L": ";
+@@ -301,7 +276,6 @@
+ 		}
+ 	}
+ 
+-	fprintf(stderr, "vm.returnCode = %d \n", (int) vm.returnCode());
+ 	return vm.returnCode();
+ }
+ 

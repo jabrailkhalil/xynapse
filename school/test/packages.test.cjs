@@ -9,7 +9,7 @@ const { once } = require('node:events');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { install } = require('../extension/packages');
+const { install, installed, remove, createInstaller } = require('../extension/packages');
 const python = process.env.XY_TEST_PYTHON;
 const token = { onCancellationRequested() { return { dispose() {} }; } };
 
@@ -83,11 +83,23 @@ test('a sibling wheel supplies an offline dependency and a conflicting package c
     .map(name => path.join(target, name)).filter(file => fs.statSync(file).isFile())
     .map(file => [file, fs.readFileSync(file)]);
   const before = snapshot();
+  const [artEntry, mathEntry] = await installed(target);
+  assert.deepEqual([artEntry.label, mathEntry.label], ['school-art', 'school-math']);
+  await assert.rejects(remove(python, target, mathEntry.folder), /school-art.*зависит/);
+  await assert.rejects(add(wheel('School.Math', '2.0', { module: 'math_ops', source: 'answer = 12' })),
+    /school-art.*зависит/);
+  assert.deepEqual(snapshot(), before);
   const conflict = wheel('Workbook', '1.4', { module: 'math_ops', source: 'lesson = 66' });
   await assert.rejects(add(conflict), /файл другой библиотеки/);
   assert.deepEqual(snapshot(), before);
   assert.equal(score(), '42');
   assert.ok(!fs.readdirSync(path.dirname(target)).some(x => x.startsWith('.wheel-')));
+  assert.equal(await remove(python, target, artEntry.folder), true);
+  assert.deepEqual(await installed(target), [mathEntry]);
+  assert.equal(fs.existsSync(path.join(target, 'classroom', 'art.py')), false);
+  assert.ok(fs.existsSync(path.join(target, 'classroom', 'math_ops.py')));
+  assert.equal(await remove(python, target, mathEntry.folder), true);
+  assert.deepEqual(await installed(target), []);
 });
 
 test('one offline install rejects conflicting wheel records but permits an identical shared module', { skip: !python }, async t => {
@@ -109,6 +121,8 @@ test('one offline install rejects conflicting wheel records but permits an ident
       .split(/\r?\n/).find(row => row.startsWith('classroom/shared_math.py,')));
   assert.match(records[0], /,sha256=[A-Za-z0-9_-]{43},11$/);
   assert.equal(records[0], records[1]);
+  assert.equal(run('import sys; sys.path.insert(0, sys.argv[1]); from classroom.shared_math import answer; print(answer)', target), '42');
+  await remove(python, target, 'school_art-1.1.dist-info');
   assert.equal(run('import sys; sys.path.insert(0, sys.argv[1]); from classroom.shared_math import answer; print(answer)', target), '42');
   assert.ok(!fs.readdirSync(path.dirname(target)).some(x => x.startsWith('.wheel-')));
 });
@@ -155,4 +169,117 @@ test('cancelled pip and unavailable Python leave the existing profile intact', {
   assert.deepEqual(fs.readdirSync(target), ['keep.py']);
   assert.equal(fs.readFileSync(original, 'utf8'), 'answer = 42');
   assert.ok(!fs.readdirSync(path.dirname(target)).some(x => x.startsWith('.wheel-')));
+});
+
+test('a stale selection or changed library cannot remove files', { skip: !python }, async t => {
+  const { run, target, wheel } = fixture(t);
+  assert.deepEqual(await installed(target), []);
+  await install(python, wheel('example', '2.0'), target, true, token);
+  await assert.rejects(remove(python, target, '../example-2.0.dist-info'), /списка/);
+  await assert.rejects(remove(python, target, 'example-1.0.dist-info'), /изменился/);
+  assert.equal(run('import sys; sys.path.insert(0, sys.argv[1]); from classroom.example import answer; print(answer)', target), '2.0');
+  const changed = path.join(target, 'classroom', 'example.py');
+  fs.writeFileSync(changed, 'answer = 7');
+  await assert.rejects(remove(python, target, 'example-2.0.dist-info'), /повреждены/);
+  assert.equal(fs.readFileSync(changed, 'utf8'), 'answer = 7');
+  assert.equal((await installed(target))[0].description, '2.0');
+  assert.ok(!fs.readdirSync(path.dirname(target)).some(x => x.startsWith('.wheel-')));
+});
+
+function picker(t, online = true) {
+  const { root } = fixture(t);
+  const context = { globalStorageUri: { fsPath: root, scheme: 'file' } };
+  const { XY_LIGHT_PACKAGES: target } = require('../extension/runtime').packages(context);
+  const queue = [];
+  const workspace = { isTrusted: true, getConfiguration(section) {
+    assert.equal(section, 'xynapseLight.python');
+    return { get(key, fallback) {
+      assert.equal(key, 'allowOnlinePackages');
+      assert.equal(fallback, true);
+      return online;
+    } };
+  } };
+  const window = { showQuickPick(items) {
+    const next = queue.shift();
+    assert.ok(next, 'unexpected picker');
+    return next(items);
+  }, withProgress() { assert.fail('No changes without a confirmed selection'); } };
+  const env = {};
+  const choose = createInstaller({ window, workspace, env, QuickPickItemKind: { Separator: -1 } }, context);
+  return { target, queue, workspace, window, env, choose, disable() { online = false; } };
+}
+
+test('the local catalogue can prefill a package or an exact pin without installing it', async t => {
+  const { choose, queue, target, window, disable } = picker(t);
+  queue.push(items => items.find(x => x.catalogue), items => {
+    const game = items.find(x => x.label === 'pygame-ce');
+    assert.equal(game.detail, 'import pygame');
+    return game;
+  });
+  window.showInputBox = prompt => {
+    assert.equal(prompt.value, 'pygame-ce');
+    assert.equal(prompt.validateInput('pygame-ce==2.5.4'), null);
+    assert.ok(prompt.validateInput('https://site.test/wheel.whl'));
+    disable();
+    return 'pygame-ce';
+  };
+  await choose();
+  assert.equal(queue.length, 0);
+  assert.equal(fs.existsSync(target), false);
+});
+
+test('offline profile lists local wheels with versions and keeps them on cancel', async t => {
+  const { choose, queue, target, window } = picker(t, false);
+  const marker = path.join(target, 'lesson_one-1.0.dist-info');
+  fs.mkdirSync(marker, { recursive: true });
+  fs.writeFileSync(path.join(target, 'not-a-package-9.dist-info'), '');
+  fs.writeFileSync(path.join(target, 'test.pth'), 'import no_real_module');
+  queue.push(items => {
+    assert.deepEqual(items.filter(i => i.kind !== -1).map(i => i.label), ['Из файла .whl', 'lesson-one']);
+    assert.equal(items.at(-1).description, '1.0');
+    return items.at(-1);
+  }, items => {
+    assert.ok(items.every(i => i.local || i.remove));
+    return items.find(i => i.remove);
+  });
+  window.showWarningMessage = (message, opts, button) => {
+    assert.match(message, /lesson-one 1.0/);
+    assert.equal(opts.modal, true);
+    assert.equal(button, 'Удалить');
+    return undefined;
+  };
+  await choose();
+  assert.equal(queue.length, 0);
+  assert.ok(fs.existsSync(marker));
+});
+
+test('untrusted workspaces and remote paths cannot modify a profile', async t => {
+  const { choose, queue, target, window, workspace, env } = picker(t, false);
+  workspace.isTrusted = false;
+  await assert.rejects(choose(), /доверенном/);
+  workspace.isTrusted = true;
+  env.remoteName = 'remote';
+  await assert.rejects(choose(), /доверенном/);
+  env.remoteName = undefined;
+  queue.push(items => items[0]);
+  window.showOpenDialog = () => [{ scheme: 'file', authority: 'remote', fsPath: 'wheel.whl' }];
+  await assert.rejects(choose(), /локальный файл/);
+  const { argumentsFor } = require('../extension/packages');
+  assert.throws(() => argumentsFor('//remote/files/school.whl', target, true));
+  assert.equal(fs.existsSync(target), false);
+});
+
+test('the offline pip guard also refuses external programs', { skip: !python }, t => {
+  const { root, target, run } = fixture(t);
+  const { argumentsFor } = require('../extension/packages');
+  const args = argumentsFor(path.join(root, 'sample.whl'), target, true);
+  // Trigger the audit event without starting an actual executable.
+  const policy = args[args.indexOf('-c') + 1];
+  assert.equal(run([
+    'import runpy, sys',
+    'runpy.run_module = lambda *a, **kw: None',
+    'exec(sys.argv[1])',
+    'try: sys.audit("subprocess.Popen", "example", [], None, {})',
+    'except OSError as exc: print(exc)',
+  ].join('\n'), policy), 'XY_LIGHT_OFFLINE_PROCESS');
 });

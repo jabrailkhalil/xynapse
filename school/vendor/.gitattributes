@@ -1,0 +1,5 @@
+# Preserve the original license files and the leading context marker of unified diffs.
+kumir2/* -text whitespace=-blank-at-eol,-blank-at-eof
+kumir2-linux/*.patch -text whitespace=-space-before-tab,-blank-at-eol,-blank-at-eof
+kumir2-linux/*.sh text eol=lf
+kumir2-linux/*.py text eol=lf

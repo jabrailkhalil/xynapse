@@ -1,7 +1,7 @@
 """Files shared by both school build paths. Filter archives before extraction."""
 from pathlib import Path
 
-# Keep the six classroom languages and the editor's own settings, search and
+# Keep the classroom languages and the editor's own settings, search and
 # themes. TypeScript's compiler lives in the extensions/node_modules directory.
 EXTENSIONS = frozenset("""
 configuration-editing cpp css css-language-features diff emmet html html-language-features

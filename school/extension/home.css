@@ -62,7 +62,7 @@ button:hover { background-color: var(--soft); }
 p, h1 { margin: 0; }
 
 .page {
-  width: min(920px, 100%);
+  width: min(994px, 100%);
   margin: 0 auto;
   padding: clamp(18px, 14vh, 150px) clamp(14px, 5vw, 48px) 28px;
 }
@@ -144,7 +144,7 @@ h1 {
 .language {
   flex: 1 1 auto;
   font-weight: 550;
-  padding: 10px 12px;
+  padding: 10px 9px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -174,6 +174,7 @@ h1 {
 .language[data-language="cpp"] .badge { background: #89e0d9; color: #0c4343; }
 .language[data-language="sql"] .badge { background: #ceb8ff; color: #3a245f; }
 .language[data-language="html"] .badge { background: #ffc0a5; color: #54200b; }
+.language[data-language="kumir"] .badge { background: #ffb2c9; color: #561632; }
 .badge .icon { width: 16px; height: 16px; }
 
 @media (max-width: 780px) {
@@ -182,9 +183,9 @@ h1 {
   .language { padding-inline: 8px; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 930px) {
   .languages { gap: 6px; }
-  .language { flex-basis: 27%; }
+  .language { flex-basis: 23%; }
 }
 
 @media (max-width: 665px) {
@@ -196,7 +197,7 @@ h1 {
   .orbit { display: none; }
 }
 
-@media (max-width: 460px) {
+@media (max-width: 560px) {
   nav { justify-content: flex-start; }
   nav button { font-size: 12px; }
   nav .icon { display: none; }

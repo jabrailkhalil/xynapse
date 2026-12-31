@@ -137,6 +137,7 @@ const show = createShell(api, ctx, {terminalFolder:async()=>cwd});
             ("main.js", "console.log('JS', require('node:fs').readFileSync(0,'utf8').trim())", "JS Ученик\n21"),
             ("main.ts", "const n: number = 42; console.log('TS',n)", "TS 42"),
             ("query.sql", "SELECT 6 * 7 AS answer;", "42"),
+            ("имя.kum", 'алг\nнач\n  лит имя\n  цел n\n  ввод имя\n  ввод n\n  вывод имя, " ", n * 2, нс\nкон\n', "Ученик 42"),
             ("программа.cpp", '#include <iostream>\nint main(){std::string s; int n; std::cin>>s>>n; std::cout<<s<<" "<<n*2;}', "Ученик 42"),
             ("square.py", "import turtle\nturtle.tracer(False)\nfor i in range(4):\n turtle.forward(28)\n turtle.left(90)\nturtle.update()\nassert abs(turtle.pos())<0.01\nturtle.bye()\nprint('TK_OK')", "TK_OK"),
         ]
@@ -145,6 +146,7 @@ const show = createShell(api, ctx, {terminalFolder:async()=>cwd});
             ("broken.js", "throw Error('test_js')", "test_js"),
             ("broken.ts", "throw Error('test_ts')", "test_ts"),
             ("broken.sql", "SELECT 1;\nSELECT * FROM missing;", "Ошибка SQL"),
+            ("broken.kum", "алг\nнач\n  вывод 1 / 0\nкон\n", "Строка 3. Деление на ноль."),
             ("broken.cpp", "int main() {", "Ошибка компиляции."),
         ]
         for name, source, expected in checks + errors:

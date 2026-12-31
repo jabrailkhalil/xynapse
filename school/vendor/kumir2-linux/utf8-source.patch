@@ -1,0 +1,25 @@
+--- a/src/plugins/kumiranalizer/kumfilehandler.h
++++ b/src/plugins/kumiranalizer/kumfilehandler.h
+@@ -21,15 +21,19 @@
+     QString toString(const Data & data) const;
+     Data fromString(const QString & string) const;
+ 
+-    // KumFile implementation shoud use UTF-16 encoding if no BOM present
+-    // to allows compatibility with Kumir 1.x
++    // Xynapse companion, 2026-12-31: accept UTF-8 without a BOM as well as
++    // legacy Kumir 1.x UTF-16. A BOM still takes priority in QTextStream.
+     inline Data fromBytes(const QByteArray & bytes, const QString & forceEncoding = "") const {
+         QByteArray bytesCopy(bytes);
+         QTextStream stream(&bytesCopy);
+         if (forceEncoding.length() > 0)
+             stream.setCodec(forceEncoding.toLatin1().constData());
+         else {
+-            stream.setCodec("UTF-16");
++            // Legacy Cyrillic UTF-16 text can also be well-formed UTF-8 bytes,
++            // with U+0004 after each Russian letter and U+0000 after ASCII.
++            const bool utf8 = !bytes.contains(char(0)) && !bytes.contains(char(4))
++                              && QString::fromUtf8(bytes).toUtf8() == bytes;
++            stream.setCodec(utf8 ? "UTF-8" : "UTF-16");
+             stream.setAutoDetectUnicode(true);
+         }
+         QString string = stream.readAll();

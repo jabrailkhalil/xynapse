@@ -1,0 +1,14 @@
+; Field Size: x, y
+11 6
+; Robot position: x, y
+1 3
+; x y Wall Color Radiation Temperature Symbol Symbol1 Point
+1 3 8 0 0 0 $ $
+2 3 8 0 0 0 $ $
+3 3 8 0 0 0 $ $
+4 3 12 0 0 0 $ $
+5 3 12 0 0 0 $ $
+6 3 8 0 0 0 $ $
+7 3 12 0 0 0 $ $
+8 3 8 0 0 0 $ $
+; End Of File

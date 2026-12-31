@@ -20,7 +20,7 @@ const actions = {
 };
 const languages = {
   python: 'Python', javascript: 'JavaScript', typescript: 'TypeScript',
-  cpp: 'C++', sql: 'SQL', html: 'HTML + CSS',
+  cpp: 'C++', sql: 'SQL', html: 'HTML + CSS', kumir: 'КуМир',
 };
 const control = id => id === 'language' ? page.locator('.part.editor .editor-actions select.monaco-select-box:visible').first() :
   page.locator('.part.editor .editor-actions .action-label:visible')
@@ -79,7 +79,8 @@ function checkExtensions() {
   const school = builtins.find(x => x.identifier.id === 'xynapse.school');
   assert.ok(school?.isValid && school.isBuiltin);
   const contributions = school.manifest.contributes;
-  assert.equal((contributions.snippets || []).length, 0, 'Old classroom snippets remain registered');
+  assert.deepEqual(contributions.snippets.map(s => s.language).sort(), ['cpp', 'css', 'html', 'kumir', 'python', 'sql']);
+  assert.ok(contributions.grammars.some(g => g.scopeName === 'source.kumir'));
   assert.ok(!contributions.commands.some(c => /\.(lesson|insert|toggleHelpers)$/i.test(c.command)));
   for (const ext of builtins) {
     assert.doesNotMatch(ext.identifier.id, /xynapse-assistant|\.continue$|\.bvc$/i);
@@ -195,6 +196,7 @@ async function homeLayout(frame, name, width, height) {
 }
 async function startPage() {
   const frame = await startFrame();
+  report.startPageMs = Date.now() - Number(process.argv[9]);
   checkExtensions();
   assert.equal(await page.locator('.part.editor .tab').count(), 1);
   assert.equal(await page.locator('.xl-side, .xl-top, [data-xl-insert]').count(), 0);
@@ -208,7 +210,7 @@ async function startPage() {
   await views.nth(0).locator('.codicon-explorer-view-icon').waitFor();
   await views.nth(1).locator('.codicon-search-view-icon').waitFor();
   assert.equal(await views.count(), 2);
-  pass('Offline start shows the rocket, six languages, Explorer and Search, without lessons or inserts');
+  pass('Offline start shows the rocket, seven languages, Explorer and Search, without lessons or inserts');
   await homeLayout(frame, 'first-launch', 1366, 800);
   if (mode === 'full') {
     await homeLayout(frame, 'compact-dark', 900, 600);
@@ -264,10 +266,10 @@ async function language(id, fresh = true) {
   const rows = page.locator('.monaco-select-box-dropdown-container:visible .monaco-list-row:visible');
   const choice = rows.filter({ hasText: languages[id] }).first();
   await choice.waitFor({ timeout: 3000 });
-  await waitFor(async () => await rows.count() === 6 && choice.evaluate(el => {
+  await waitFor(async () => await rows.count() === Object.keys(languages).length && choice.evaluate(el => {
     const r = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(r.x + 5, r.y + r.height / 2));
-  }, undefined, { timeout: 1500 }).catch(() => false), 'six selectable rows in the language menu', 2400);
+  }, undefined, { timeout: 1500 }).catch(() => false), 'all selectable rows in the language menu', 2400);
   await delay(220);
   if (id === 'javascript' && fresh) await capture('languages');
   await choice.click({ timeout: 3000 });
@@ -322,7 +324,19 @@ async function runMenu() {
 async function typeProgram(source) {
   await focusCode();
   await page.keyboard.press('Control+a');
-  await page.keyboard.insertText(source);
+  if (/^(алг |использовать )/.test(source)) {
+    // Playwright types newlines as key presses. Replace each automatic indent
+    // with the explicit spaces in this fixture, without using the clipboard.
+    let first = true;
+    for (const line of source.split('\n')) {
+      if (!first) {
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Shift+Home');
+      }
+      await page.keyboard.insertText(line);
+      first = false;
+    }
+  } else await page.keyboard.insertText(source);
   await waitFor(async () => (await code()).replace(/\r/g, '') === source.trimEnd(), 'typed source in Monaco');
 }
 
@@ -332,7 +346,8 @@ async function saved(ext, pattern) {
     for (const name of fs.readdirSync(projects)) {
       if (!name.endsWith('.' + ext)) continue;
       const file = join(projects, name);
-      const source = fs.readFileSync(file, 'utf8').replace(/\r/g, '').trimEnd();
+      const raw = fs.readFileSync(file, 'utf8');
+      const source = (ext === 'kum' ? raw.replace(/^\uFEFF/, '') : raw).replace(/\r/g, '').trimEnd();
       if (typeof pattern === 'string' ? source === pattern : pattern.test(source)) return file;
     }
   }, 'a UTF-8 ' + ext + ' file in the test home', 4500);
@@ -375,6 +390,7 @@ async function switchLanguages(original) {
     ['javascript', 'js', 'console.log("Текст сохранён");', 'Текст сохранён'],
     ['typescript', 'ts', 'const points: number = 10;\nconsole.log("Баллы", points);', 'Баллы 10'],
     ['cpp', 'cpp', cppSource, 'Привет!'],
+    ['kumir', 'kum', 'алг Сумма\nнач\n    цел а, б\n    а := 18\n    б := 24\n    вывод "Ответ ", а + б, нс\nкон', 'Ответ 42'],
     ['sql', 'sql', "SELECT 'Итого ' || (7 + 8);", 'Итого 15'],
     ['html', 'html', '<!doctype html>\n<meta charset="utf-8">\n<h1>Моя страница</h1>'],
   ];
@@ -1008,10 +1024,37 @@ async function main() {
     checkExtensions();
   } else {
     await startPage();
-    if (mode === 'session' || mode === 'library' || mode === 'terminal') {
+    if (mode === 'economy-tools') {
+      const error = () => editor().locator('.squiggly-error').first();
+      for (const [id, ext, invalid, valid] of [
+        ['python', 'py', 'if True\n    print(42)', 'print(42)'],
+        ['kumir', 'kum', 'алг Тест\nнач\n    вывод 21 +\nкон', 'алг Тест\nнач\n    вывод 21 * 2, нс\nкон'],
+      ]) {
+        if (id !== 'python') await language(id);
+        await typeProgram(invalid);
+        await delay(1350);
+        assert.equal(await error().isVisible(), false, 'defer checks until save in economy mode');
+        await page.keyboard.press('Control+s');
+        await saved(ext, invalid);
+        await error().waitFor({ timeout: 6200 });
+        await typeProgram(valid);
+        await error().waitFor({ state: 'hidden', timeout: 2300 });
+        await finishRun('economy-' + id, '42', 9800);
+        pass('Economy ' + id + ' syntax check waits for Save, clears stale results and keeps Run');
+      }
+    } else if (mode.startsWith('measure-')) {
+      await language('typescript');
+      await typeProgram('const result: number = 6 * 7; console.log("Ответ", result);');
+      await finishRun('measure-ts', 'Ответ 42', 16000);
+      await delay(6500);
+      const { execFileSync } = require('node:child_process');
+      report.memory = JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File',
+        join(__dirname, 'measure.ps1'), '-RootPid', process.argv[8]], { windowsHide: true, encoding: 'utf8' }));
+      pass(JSON.stringify({ mode, startPageMs: report.startPageMs, memory: report.memory }));
+    } else if (mode === 'actors' || mode === 'features' || mode === 'session' || mode === 'library' || mode === 'terminal') {
       await require('./' + mode + '-ui.cjs')({ page, control, runArrow, editor, terminal, expectOutput, output,
         waitFor, capture, pass, delay, typeProgram, saved, activeTab, focusCode, projects, profile,
-        picker, updateSettings, finishRun });
+        picker, updateSettings, finishRun, language, code });
     } else if (mode === 'dirty-exit' || mode === 'interrupt') {
       await typeProgram(lastSource);
       await activeTab().and(page.locator('.dirty')).waitFor({ timeout: 3500 });

@@ -17,6 +17,8 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
+from itertools import chain
+from kumir_distribution import linux_dependencies, linux_resources
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -304,11 +306,13 @@ def resources(stage, app, product, runtime):
     yield ROOT_APP + "product.json", (json.dumps(product, ensure_ascii=False, indent=2) + "\n").encode(), 0o644
     yield APP + "LICENSE", stage / "LICENSE", 0o644
     yield APP + "Guide.html", stage / "Guide.html", 0o644
+    yield APP + "Kumir-Practice.zip", stage / "Kumir-Practice.zip", 0o644
     notice = (
         "Xynapse Light for Linux\n"
         "Copyright (c) 2026 Dzhabrail Khalilov. MIT license, see LICENSE.\n"
         "Includes Code - OSS, see resources/app/LICENSE.txt and resources/app/ThirdPartyNotices.txt.\n"
         "See resources/app/school/Localization-LICENSE.md for the Microsoft localization packs.\n"
+        "KuMir 2 and the Debian patches, licenses and source are in resources/app/school/kumir2/source/.\n"
         "Electron: LICENSE.electron.txt and LICENSES.chromium.html.\n"
         "Linux Node-API modules and ripgrep are redistributed from VSCodium. Their license files\n"
         "remain with their packages in resources/app/node_modules. Python, Tk and the C++ toolchain\n"
@@ -318,6 +322,8 @@ def resources(stage, app, product, runtime):
         "".join(f"{name} -> {target}\n" for name, target in PORTS.items()) +
         "@vscode/ripgrep-universal/bin/linux-x64/rg -> @vscode/ripgrep/bin/rg\n"
     ).encode()
+    attribution = "Indent guides in extensions/xynapse-school/"
+    notice += ("\n" + attribution + (stage / "NOTICE").read_text("utf-8").split(attribution, 1)[1]).encode()
     yield APP + "NOTICE", notice, 0o644
     yield "usr/share/doc/xynapse-light/copyright", (stage / "LICENSE").read_bytes() + b"\n" + notice, 0o644
     yield "usr/bin/xynapse-light", LAUNCH.encode(), 0o755
@@ -385,7 +391,7 @@ def build(stage, output, cache, previous=None):
     release = io.BytesIO()
     release.write(b"2.0\n")
     with tempfile.TemporaryFile(dir=output if previous else cache) as data:
-        size, count = pack_tar(data, resources(stage, app, product, runtime))
+        size, count = pack_tar(data, chain(resources(stage, app, product, runtime), linux_resources()))
         meta = f"""Package: xynapse-light
 Version: {version}
 Architecture: amd64
@@ -393,10 +399,10 @@ Maintainer: Xynapse Light <jabrailkhalil@users.noreply.github.com>
 Section: devel
 Priority: optional
 Installed-Size: {(size + 1023) // 1024}
-Depends: {', '.join(LIBS)}
+Depends: {', '.join(LIBS)}, {linux_dependencies()}
 Homepage: https://github.com/jabrailkhalil/xynapse
 Description: Xynapse Light school programming editor
- Compose and run Python, JavaScript, TypeScript, SQL, HTML and C++ programs.
+ Edit and run Python, KuMir 2, JavaScript, TypeScript, SQL, HTML and C++ programs.
 """
         pack_tar(control, [("control", meta.encode(), 0o644)])
         part = deb.with_suffix(".deb.part")

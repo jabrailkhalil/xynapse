@@ -6,6 +6,7 @@ const os = require('node:os');
 const { tools, packages, environment } = require('./runtime');
 
 const languages = new Map([
+  ['.kum', 'КуМир (учебный)'],
   ['.py', 'Python'], ['.js', 'JavaScript'], ['.mjs', 'JavaScript'], ['.cjs', 'JavaScript'],
   ['.cpp', 'C++'], ['.cc', 'C++'], ['.cxx', 'C++'],
   ['.ts', 'TypeScript'], ['.sql', 'SQL'], ['.html', 'HTML'], ['.htm', 'HTML']
@@ -32,11 +33,12 @@ function showOutput() {
 
 function stop() {
   if (!current) return false;
-  const { terminal, listener, vscode, build } = current;
+  const { terminal, listener, vscode, build, actorJob } = current;
   current = undefined;
   listener.dispose();
   setRunning(vscode, false);
   terminal.dispose();
+  actorJob?.dispose();
   removeBuild(build);
   return true;
 }
@@ -48,7 +50,7 @@ function terminalEnvironment(file, compiler, build, context) {
   return { ...env, XY_LIGHT_SOURCE: file, XY_LIGHT_NODE: process.execPath };
 }
 
-async function runFile(vscode, uri, context) {
+async function runFile(vscode, uri, context, actorJob) {
   if (!vscode.workspace.isTrusted) {
     throw new Error('В ограниченном режиме запуск программ отключён. Открывайте только проверенные проекты.');
   }
@@ -57,8 +59,8 @@ async function runFile(vscode, uri, context) {
   }
 
   const file = uri.fsPath;
-  const language = languages.get(path.extname(file).toLowerCase());
-  if (!language) throw new Error('Выберите файл Python, JavaScript, TypeScript, C++, SQL или HTML.');
+  const language = actorJob?.native ? 'КуМир 2' : languages.get(path.extname(file).toLowerCase());
+  if (!language) throw new Error('Выберите файл Python, JavaScript, TypeScript, C++, SQL, HTML или КуМир.');
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
     throw new Error('Не удалось найти программу. Сохраните файл и повторите запуск.');
   }
@@ -93,7 +95,9 @@ async function runFile(vscode, uri, context) {
       shellArgs: ['-I', '-B', '-X', 'utf8', '-u', path.join(__dirname, 'school_runner.py')],
       cwd: context.extensionPath,
       strictEnv: true,
-      env: terminalEnvironment(file, compiler, build, context),
+      env: { ...terminalEnvironment(file, compiler, build, context),
+        ...(actorJob?.native ? { XY_LIGHT_KUMIR_KOD: actorJob.output } :
+          actorJob ? { XY_LIGHT_KUMIR_DIR: actorJob.directory } : {}) },
       isTransient: true,
     });
   } catch (error) {
@@ -103,6 +107,7 @@ async function runFile(vscode, uri, context) {
   const listener = vscode.window.onDidCloseTerminal(closed => {
     if (closed === terminal) {
       listener.dispose();
+      actorJob?.dispose();
       removeBuild(build);
       if (current?.terminal === terminal) {
         current = undefined;
@@ -110,7 +115,7 @@ async function runFile(vscode, uri, context) {
       }
     }
   });
-  current = { terminal, listener, vscode, build };
+  current = { terminal, listener, vscode, build, actorJob };
   setRunning(vscode, true);
   terminal.show(false);
   return true;

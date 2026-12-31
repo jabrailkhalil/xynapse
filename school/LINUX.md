@@ -7,19 +7,29 @@ This package targets Debian 13 on x86-64 desktops. The editor runs in a student 
 Place the package and its SHA-256 file in the same folder and run the commands below.
 
 ```sh
-sha256sum -c xynapse-light_1.108.10_amd64.deb.sha256
-sudo apt install ./xynapse-light_1.108.10_amd64.deb
+sha256sum -c xynapse-light_1.108.12_amd64.deb.sha256
+sudo apt install ./xynapse-light_1.108.12_amd64.deb
 ```
 
 APT supplies the desktop libraries, Python 3, Tk, pip, g++ and clang-format. A network connection or a local Debian mirror may be needed for installation. The installed files occupy about 412 MB before system dependencies and student data.
 
 Start **Xynapse Light** from the desktop application menu or run `xynapse-light` in a student account. The application opens HTML documents with the default browser. Ensure the school image includes one. Programs execute with the permissions of that account. The Chromium sandbox protects the editor's renderer. Student code can still read and write files accessible to the student.
 
-Linux uses the system Python and C++ toolchain. JavaScript and TypeScript use the Node runtime in Electron. The **Установить библиотеку** command installs Python wheels in the student's own profile. To work offline, provide the wheel and any dependency wheels for the installed Python version and CPU architecture in the same folder.
+Linux uses the system Python and C++ toolchain. The bundled KuMir 2 compiler, VM and desktop editors use Debian Qt 5. The quick actor panel also uses system Python. JavaScript and TypeScript use the Node runtime in Electron. The **Установить библиотеку** command installs Python wheels in the student's own profile. To work offline, provide the wheel and any dependency wheels for the installed Python version and CPU architecture in the same folder.
 
 The Linux launcher selects Russian for Electron dialogs by default. It leaves the keyboard layout and the student's locale environment in place. An explicit `--locale` option takes precedence. The Light extension's own labels are in Russian.
 
+## KuMir 2
+
+The package includes a build of [KuMir 2 at 8cb7757cb1e4](https://github.com/a-a-maly/kumir2/tree/8cb7757cb1e4231920dcd3640054e17fda8a2047). Three local patches silence debug tracing, read unmarked UTF-8 sources and correct Robot field boundaries and Cyrillic labels. The full editors require X11 or XWayland. The application installs its own private executables. It leaves any existing system KuMir installation intact.
+
+Read `/opt/xynapse-light/resources/app/school/kumir2/source/README.md` for source, licenses and the build recipe. Run `python3 -I -B /opt/xynapse-light/resources/app/school/kumir2/source/verify.py` under a graphical session to check the installed component. It tests the compiler, diagnostics, program input, fields and course references.
+
 ## Build
+
+The [component recipe](vendor/kumir2-linux/README.md) is also in the repository. Download the pinned source archive linked there as `kumir2.orig.tar.gz` beside `build.sh` on Debian. The script checks its SHA-256 before extraction. Run the build as an ordinary user.
+
+Place the verified KuMir component archives `data.tar.gz` and `control.tar.gz` under `tmp/kumir-origin-linux`. The packaging script pins both digests in [kumir_distribution.py](kumir_distribution.py). When rebuilding the component with the included recipe, expect paths and tool versions to affect checksums. Verify the outputs before updating those pins.
 
 Run the [Windows staging procedure](README.md#build-and-verify) through the stage step. Keep the clean stage at `tmp/next` and run the following command at the repository root with Python 3.12 or newer.
 
@@ -54,7 +64,7 @@ Run the following Bash commands from the repository root on an x86-64 Docker hos
 ```sh
 (
   set -eu
-  package=out/Xynapse-Light-1.108.10/xynapse-light_1.108.10_amd64.deb
+  package=out/Xynapse-Light-1.108.12/xynapse-light_1.108.12_amd64.deb
   (cd "$(dirname "$package")" && sha256sum -c "$(basename "$package").sha256")
   id=$(docker run --rm -d --memory=5g --cpus=3 debian:13-slim sleep 2400)
   trap 'docker stop --timeout 2 "$id" >/dev/null' EXIT
@@ -68,9 +78,15 @@ Run the following Bash commands from the repository root on an x86-64 Docker hos
 
 Look for `XY_GUEST_PASSED`. The test uses the installed launcher, Chromium's local debugging protocol and normal keyboard and mouse events. These test options only exist in the disposable VM. Software emulation tests functionality under constrained resources. It cannot predict startup speed on school hardware.
 
+For the additional [Robot comparison](test/linux-kumir.cjs), install Node 20 or later on the test machine and run `xvfb-run -a node school/test/linux-kumir.cjs` as a regular user from a writable checkout. This compares the full exported field and coordinates on 24 cases. The Windows rc11 command line lacks the field export option used here.
+
 To compare the native GTK file chooser with the editor's built-in dialog, repeat the test in a fresh container and replace the final command with `docker exec -e XY_TEST_SIMPLE_DIALOG=1 "$id" bash /tmp/linux_vm.sh`. This option changes only the disposable student's profile.
 
-## Local results for 1.108.10
+## Local results for 1.108.12
+
+The final package installed and reinstalled on Debian 13 amd64. An offline desktop guest with two virtual CPUs and 2 GiB of RAM ran Light as UID 1000. It ran a console program and a Robot exercise, opened the bundled classic editor with the active source and field, and released the temporary field on exit. The terminal, interactive input, local wheel upgrade and renderer sandbox checks passed. See the [test report](test/light-112.md) for scope and known differences.
+
+## Local results for 1.108.11
 
 Debian 13 amd64 installed the package from scratch and reinstalled it. Upgrading from 1.108.9 also preserved a student file. Python 3.13.5, g++ 14.2 and Electron's Node runtime passed the checks above under UID 1000. The installed library helper installed a local wheel, upgraded it, reinstalled it, rejected a damaged archive and retained both the working version and unrelated files. The shell and Python runner imported the installed library. The debugger received three control commands while the program read two lines of input and returned the expected answer.
 

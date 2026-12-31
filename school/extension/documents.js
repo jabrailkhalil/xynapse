@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const tracks = new Map([
+  ['kumir', ['kum']],
   ['python', ['py']],
   ['javascript', ['js', 'mjs', 'cjs']],
   ['typescript', ['ts']],
@@ -37,7 +38,7 @@ function key(file) {
   return process.platform === 'win32' ? full.toLowerCase() : full;
 }
 
-function createDocuments(vscode, context) {
+function createDocuments(vscode, context, includeFields = false) {
   const { workspace, window, Uri, commands } = vscode;
   const active = () => window.activeTextEditor?.document;
   const recent = new Set();
@@ -108,7 +109,7 @@ function createDocuments(vscode, context) {
       if (local(uri) && languageOf(uri.fsPath) === id) {
         // A tab restored from a USB drive can outlive the drive.
         if (!await fs.stat(uri.fsPath).then(stat => stat.isFile(), () => false)) continue;
-        const doc = await workspace.openTextDocument(uri);
+        const doc = await openDocument(uri);
         if (active() !== source || !openTabs().has(tabKey(uri))) return;
         return show(doc, viewColumn);
       }
@@ -117,15 +118,36 @@ function createDocuments(vscode, context) {
     return makeDraft(id, tabs);
   }
 
+  async function openDocument(uri) {
+    if (!/\.kum$/i.test(uri.fsPath) || workspace.textDocuments.some(doc =>
+      !doc.isClosed && doc.uri.toString() === uri.toString())) return workspace.openTextDocument(uri);
+    let handle;
+    let encoding;
+    try {
+      const stat = await fs.stat(uri.fsPath);
+      if (stat.isFile()) {
+        handle = await fs.open(uri.fsPath, 'r');
+        const buffer = Buffer.alloc(4096);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+        const head = buffer.subarray(0, bytesRead);
+        const detected = require('./kumir-native').encoding(head);
+        if (detected === 'UTF-16LE') encoding = 'utf16le';
+        if (detected === 'UTF-16BE') encoding = 'utf16be';
+      }
+    } finally { await handle?.close(); }
+    return workspace.openTextDocument(uri, encoding ? { encoding } : undefined);
+  }
+
   async function open() {
     const picked = await window.showOpenDialog({
       canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
       openLabel: 'Открыть файл',
-      filters: { 'Программы': [...extensions.keys()], 'Все файлы': ['*'] },
+      filters: { 'Программы': [...extensions.keys(), ...(includeFields ? ['fil'] : [])], 'Все файлы': ['*'] },
     });
     if (!picked?.length) return;
     if (!local(picked[0])) throw new Error('Выберите файл на этом компьютере.');
-    return show(await workspace.openTextDocument(picked[0]));
+    if (includeFields && /\.fil$/i.test(picked[0].fsPath)) return { fieldUri: picked[0] };
+    return show(await openDocument(picked[0]));
   }
 
   function roots() {
@@ -177,7 +199,9 @@ function createDocuments(vscode, context) {
           try {
             // Reserve and write in one exclusive operation. Another IDE window
             // may have created this name while the pupil was typing.
-            await fs.writeFile(file, text, { flag: 'wx', encoding: 'utf8' });
+            // KuMir 2 assumes UTF-16 when a .kum file has no encoding marker.
+            const bytes = id === 'kumir' ? '\uFEFF' + text : text;
+            await fs.writeFile(file, bytes, { flag: 'wx', encoding: 'utf8' });
             return Uri.file(file);
           } catch (error) {
             if (!['EEXIST', 'EISDIR'].includes(error.code)) throw error;
@@ -226,7 +250,7 @@ function createDocuments(vscode, context) {
     if (!local(uri) && uri.scheme !== 'untitled') throw new Error('Выберите локальный файл программы.');
     if (running && !workspace.isTrusted) throw new Error('В ограниченном режиме запуск отключён.');
     const id = trackOf(doc);
-    if (running && !id) throw new Error('Откройте программу Python, JavaScript, TypeScript, C++, SQL или HTML.');
+    if (running && !id) throw new Error('Откройте программу Python, JavaScript, TypeScript, C++, SQL, HTML или КуМир.');
 
     // Use the canonical URI returned by the native save operation. Focus can
     // move to a completely unrelated editor while a dialog is open.
@@ -284,7 +308,7 @@ function createDocuments(vscode, context) {
   }
 
   return {
-    terminalFolder,
+    terminalFolder, openDocument,
     newFile: serial(makeDraft),
     selectLanguage: serial(selectLanguage),
     open: serial(open),

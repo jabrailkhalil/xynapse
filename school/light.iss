@@ -10,7 +10,7 @@ AppVerName=Xynapse Light {#LightVersion}
 AppPublisher=Dzhabrail Khalilov
 AppPublisherURL=https://github.com/jabrailkhalil/xynapse
 AppSupportURL=https://github.com/jabrailkhalil/xynapse/issues
-DefaultDirName={autopf}\Xynapse Light
+DefaultDirName={code:ProgramsRoot}\Xynapse Light
 DefaultGroupName=Xynapse Light
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
@@ -62,6 +62,21 @@ Name: "{autodesktop}\Xynapse Light"; Filename: "{app}\XynapseLight.exe"; Tasks: 
 Filename: "{app}\XynapseLight.exe"; Description: "{cm:LaunchProgram,Xynapse Light}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function ProgramsRoot(Param: String): String;
+begin
+  { Preserve redirected Program Files paths. Some restricted profiles lack
+    the per-user known folder even when LocalAppData is available. }
+  if IsAdminInstallMode then
+    Result := ExpandConstant('{commonpf}')
+  else begin
+    try
+      Result := ExpandConstant('{userpf}');
+    except
+      Result := ExpandConstant('{localappdata}\Programs');
+    end;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Dir: String;

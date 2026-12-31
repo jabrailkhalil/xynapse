@@ -9,6 +9,7 @@ from urllib.request import urlretrieve
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from toolchain import install_cpp
+from kumir_distribution import install_windows, verify_windows
 from light_modules import keep_file
 from python_runtime import prepare
 from edition import apply, previous
@@ -123,6 +124,7 @@ def extras(app, inputs):
 
 
 def install_editor():
+    install_windows(STAGE)
     target = STAGE / "resources/app/extensions/xynapse-school"
     target.mkdir(parents=True, exist_ok=True)
     for file in sorted((HERE / "extension").iterdir()):
@@ -134,6 +136,15 @@ def install_editor():
             read(file)
         shutil.copyfile(file, target / file.name)
     shutil.copyfile(HERE / "guide.html", STAGE / "Guide.html")
+    practice = HERE / "practice"
+    with ZipFile(STAGE / "Kumir-Practice.zip", "w", ZIP_DEFLATED) as z:
+        for p in sorted(practice.rglob("*")):
+            if p.is_file() and (p == practice / "index.html" or p.suffix in (".kum", ".fil")):
+                if p.suffix == ".kum" and not p.read_bytes().startswith(b"\xef\xbb\xbf"):
+                    raise ValueError(f"Missing KuMir encoding marker in {p}")
+                z.write(p, p.relative_to(practice))
+        if len(z.namelist()) != 19:
+            raise ValueError("Incomplete KuMir practice files")
 
 
 def portable():
@@ -159,6 +170,7 @@ def installer():
 
 
 def package():
+    verify_windows(STAGE / "resources/app/school/kumir2")
     if f"Версия {VERSION}<" not in (HERE / "guide.html").read_text("utf-8"):
         raise ValueError("Update the version in the classroom guide before packaging.")
     if (STAGE / "Guide.html").read_bytes() != (HERE / "guide.html").read_bytes():
@@ -173,8 +185,9 @@ def package():
     OUT.mkdir(exist_ok=True, parents=True)
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda job: job(), (portable, installer)))
-    shutil.copyfile(STAGE / "Guide.html", OUT / "Guide.html")
-    checks = "".join(f"{digest(OUT / name)}  {name}\n" for name in [SETUP, PORTABLE, "Guide.html"])
+    for name in ("Guide.html", "Kumir-Practice.zip"):
+        shutil.copyfile(STAGE / name, OUT / name)
+    checks = "".join(f"{digest(OUT / name)}  {name}\n" for name in [SETUP, PORTABLE, "Guide.html", "Kumir-Practice.zip"])
     (OUT / "SHA256SUMS.txt").write_text(checks, encoding="utf-8", newline="\n")
     print(checks)
 

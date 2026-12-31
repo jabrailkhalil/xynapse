@@ -1,7 +1,7 @@
 {
   "name": "xynapse-light-build",
   "private": true,
-  "version": "1.108.10",
+  "version": "1.108.12",
   "devDependencies": {
     "innosetup": "6.4.1",
     "rcedit": "4.0.1"

@@ -3,7 +3,7 @@
   "publisher": "xynapse",
   "displayName": "Xynapse Light",
   "description": "File creation, local runtimes and program controls for Xynapse Light.",
-  "version": "1.108.10",
+  "version": "1.108.12",
   "license": "MIT",
   "engines": {
     "vscode": "^1.108.0"
@@ -103,6 +103,52 @@
         "command": "xynapseLight.packages",
         "title": "Установить библиотеку Python…",
         "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.settings",
+        "title": "Настройки Light",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.kumirExternal",
+        "title": "Открыть в КуМир 2…",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.importModule",
+        "title": "Подключить библиотеку из файла…",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.selectActor",
+        "title": "Выбрать исполнителя КуМир",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.actorPanel",
+        "title": "Показать поле исполнителя",
+        "category": "Xynapse Light",
+        "icon": "$(layout-sidebar-right)"
+      },
+      {
+        "command": "xynapseLight.openField",
+        "title": "Открыть обстановку Робота…",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.saveField",
+        "title": "Сохранить обстановку как…",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.kumirCheck",
+        "title": "Проверить в КуМир 2",
+        "category": "Xynapse Light"
+      },
+      {
+        "command": "xynapseLight.kumirTeacher",
+        "title": "КуМир 2 для учителя…",
+        "category": "Xynapse Light"
       }
     ],
     "menus": {
@@ -126,6 +172,11 @@
           "command": "xynapseLight.stop",
           "group": "navigation@0.3",
           "when": "xynapseLight.running"
+        },
+        {
+          "command": "xynapseLight.actorPanel",
+          "group": "navigation@0.27",
+          "when": "xynapseLight.track == kumir && xynapseLight.actor != none"
         }
       ],
       "commandPalette": [
@@ -156,6 +207,38 @@
         {
           "command": "xynapseLight.packages",
           "when": "xynapseLight.track == python"
+        },
+        {
+          "command": "xynapseLight.kumirExternal",
+          "when": "xynapseLight.track == kumir"
+        },
+        {
+          "command": "xynapseLight.importModule",
+          "when": "xynapseLight.track == javascript || xynapseLight.track == typescript || xynapseLight.track == cpp"
+        },
+        {
+          "command": "xynapseLight.selectActor",
+          "when": "xynapseLight.track == kumir"
+        },
+        {
+          "command": "xynapseLight.actorPanel",
+          "when": "xynapseLight.track == kumir"
+        },
+        {
+          "command": "xynapseLight.openField",
+          "when": "xynapseLight.track == kumir"
+        },
+        {
+          "command": "xynapseLight.saveField",
+          "when": "xynapseLight.track == kumir && xynapseLight.actor == robot"
+        },
+        {
+          "command": "xynapseLight.kumirCheck",
+          "when": "xynapseLight.track == kumir"
+        },
+        {
+          "command": "xynapseLight.kumirTeacher",
+          "when": "xynapseLight.track == kumir"
         }
       ]
     },
@@ -208,7 +291,126 @@
         "command": "xynapseLight.variables",
         "key": "f7",
         "when": "(xynapseLight.pythonSession) && !inQuickOpen"
+      },
+      {
+        "command": "xynapseLight.settings",
+        "key": "ctrl+alt+,",
+        "when": "!inQuickOpen"
+      },
+      {
+        "command": "xynapseLight.actorPanel",
+        "key": "ctrl+alt+k",
+        "when": "editorTextFocus && xynapseLight.track == kumir"
+      },
+      {
+        "command": "xynapseLight.kumirCheck",
+        "key": "ctrl+alt+f8",
+        "when": "editorTextFocus && xynapseLight.track == kumir"
+      },
+      {
+        "command": "xynapseLight.kumirExternal",
+        "key": "ctrl+alt+f9",
+        "when": "editorTextFocus && xynapseLight.track == kumir"
       }
-    ]
+    ],
+    "languages": [
+      {
+        "id": "kumir",
+        "aliases": [
+          "КуМир",
+          "Kumir",
+          "Кумир"
+        ],
+        "extensions": [
+          ".kum"
+        ],
+        "configuration": "./kumir-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "kumir",
+        "scopeName": "source.kumir",
+        "path": "./kumir-grammar.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "python",
+        "path": "./python-snippets.json"
+      },
+      {
+        "language": "sql",
+        "path": "./sql-snippets.json"
+      },
+      {
+        "language": "kumir",
+        "path": "./kumir-snippets.json"
+      },
+      {
+        "language": "cpp",
+        "path": "./cpp-snippets.json"
+      },
+      {
+        "language": "html",
+        "path": "./html-snippets.json"
+      },
+      {
+        "language": "css",
+        "path": "./css-snippets.json"
+      }
+    ],
+    "configuration": {
+      "title": "Xynapse Light",
+      "properties": {
+        "xynapseLight.colorIndents": {
+          "type": "boolean",
+          "default": true,
+          "description": "Показывать уровни отступов цветом.",
+          "scope": "application"
+        },
+        "xynapseLight.inlineErrors": {
+          "type": "boolean",
+          "default": true,
+          "description": "Показывать первую ошибку рядом со строкой кода.",
+          "scope": "application"
+        },
+        "xynapseLight.liveDiagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Проверять синтаксис Python и КуМир при наборе. В экономном режиме проверка выполняется при сохранении.",
+          "scope": "application"
+        },
+        "xynapseLight.python.allowOnlinePackages": {
+          "type": "boolean",
+          "default": true,
+          "description": "Разрешить установку библиотек Python из PyPI. Локальные файлы .whl доступны всегда.",
+          "scope": "application"
+        },
+        "xynapseLight.economy": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ],
+          "description": "Экономный режим. Включается автоматически при объёме ОЗУ до 6 ГБ или при наличии не более двух логических процессоров. Смена режима применяется после перезагрузки окна.",
+          "scope": "application"
+        },
+        "xynapseLight.kumir.full": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "По кнопке запуска открывать файл в полном КуМир 2. В его окне нажмите F9 для выполнения."
+        },
+        "xynapseLight.kumir.executable": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Полный путь к установленному приложению КуМир 2 для команды «Открыть в КуМир 2»."
+        }
+      }
+    }
   }
 }

@@ -24,7 +24,14 @@ function safe(action) {
 }
 
 function activate(context) {
-  const docs = createDocuments(vscode, context);
+  const docs = createDocuments(vscode, context, true);
+  let actors;
+  function performers() {
+    actors ??= require('./actors').createActors(vscode, context, {
+      newKumir: () => docs.newFile('kumir'), stop
+    });
+    return actors;
+  }
   let selected = 'python';
   let busy = false;
   let home;
@@ -38,7 +45,7 @@ function activate(context) {
   const history = workspace.workspaceFolders?.length ? context.workspaceState : context.globalState;
   function remember(doc) {
     const uri = doc?.uri;
-    if (!local(uri) || !/\.(py|[mc]?js|ts|sql|html?|css|cpp|cc|cxx)$/i.test(uri.fsPath)) return;
+    if (!local(uri) || !/\.(py|[mc]?js|ts|sql|html?|css|cpp|cc|cxx|kum)$/i.test(uri.fsPath)) return;
     const relative = portable && path.relative(portable, uri.fsPath);
     const value = relative && !relative.startsWith('..') && !path.isAbsolute(relative)
       ? { relative } : { absolute: uri.fsPath };
@@ -51,7 +58,10 @@ function activate(context) {
   }
 
   async function open() {
-    if (await docs.open()) home?.dispose();
+    const opened = await docs.open();
+    if (opened?.fieldUri) {
+      if (await performers().open(opened.fieldUri)) home?.dispose();
+    } else if (opened) home?.dispose();
   }
 
   async function resume() {
@@ -63,7 +73,7 @@ function activate(context) {
     } catch {
       return window.showInformationMessage('Файл перемещён или удалён. Нажмите «Открыть файл».');
     }
-    const doc = await workspace.openTextDocument(Uri.file(file));
+    const doc = await docs.openDocument(Uri.file(file));
     await window.showTextDocument(doc, { preview: false });
     home?.dispose();
   }
@@ -114,7 +124,8 @@ function activate(context) {
   function tabsChanged(event) {
     if (event.opened.length) pendingStart = false;
     if (event.closed.some(({ input }) =>
-      input instanceof vscode.TabInputText && ['file', 'untitled'].includes(input.uri.scheme))) {
+      (input instanceof vscode.TabInputText && ['file', 'untitled'].includes(input.uri.scheme)) ||
+      (input instanceof vscode.TabInputWebview && input.viewType.endsWith('xynapseLight.actor')))) {
       pendingStart = true;
     }
     restoreStart();
@@ -142,10 +153,37 @@ function activate(context) {
     return sessions;
   }
   async function run() {
+    const source = window.activeTextEditor?.document;
+    const kumir = docs.trackOf(source) === 'kumir';
+    if (kumir) performers().sync(source);
     const uri = await docs.prepareRun();
     if (!uri) return;
     sessions?.stop();
-    await runFile(vscode, uri, context);
+    let job;
+    if (kumir) {
+      performers().rebind(source, uri);
+      const doc = workspace.textDocuments.find(item => item.uri.toString() === uri.toString());
+      const current = () => window.activeTextEditor?.document === doc || performers().activeFor(doc);
+      if (!doc || doc.isDirty || !current()) return;
+      const native = require('./kumir-native');
+      const route = native.route(doc.getText());
+      // Keep the interactive preview for the three Light actors. All other
+      // actor sets and courses need the original application and its plugins.
+      const direct = workspace.getConfiguration('xynapseLight.kumir').get('full', false);
+      if (direct || route === 'desktop') return openNative(doc, false);
+      const version = doc.version;
+      job = await native.check(vscode, doc, checkSaved.native, true, current);
+      if (!job) return;
+      if (route === 'field') {
+        await job.dispose();
+        const supported = await native.canPreview(vscode.env.appRoot, doc.getText());
+        if (!workspace.isTrusted || doc.isClosed || doc.isDirty || version !== doc.version || !current()) return;
+        if (!supported) return openNative(doc, false);
+        job = await performers().start(doc, uri);
+      }
+    }
+    try { await runFile(vscode, uri, context, job); }
+    catch (error) { job?.dispose(); throw error; }
   }
   async function debug() {
     if (sessions?.active) return sessions.step();
@@ -166,6 +204,8 @@ function activate(context) {
     const doc = window.activeTextEditor?.document;
     const track = docs.trackOf(doc);
     if (track) selected = track;
+    if (track === 'kumir') performers().sync(doc);
+    else actors?.sync(doc);
     void commands.executeCommand('setContext', 'xynapseLight.track', track || '');
     remember(doc);
   }
@@ -189,6 +229,31 @@ function activate(context) {
   const command = (name, action) => context.subscriptions.push(
     commands.registerCommand('xynapseLight.' + name, safe(action)));
   command('home', showHome);
+  command('settings', () => require('./preferences').showSettings(vscode));
+  command('selectActor', exclusive(id => performers().choose(id)));
+  command('actorPanel', exclusive(() => performers().show()));
+  command('openField', exclusive(() => performers().open()));
+  command('saveField', exclusive(() => performers().save()));
+  async function openNative(doc, teacher) {
+    const field = performers().fieldFor(doc);
+    return require('./kumir').openExternal(vscode, doc.uri, { teacher, field });
+  }
+  function original(action) {
+    return exclusive(async () => {
+      const source = window.activeTextEditor?.document;
+      if (docs.trackOf(source) !== 'kumir') return;
+      performers().sync(source);
+      const uri = await docs.prepareRun();
+      performers().rebind(source, uri);
+      const doc = window.activeTextEditor?.document;
+      if (uri && doc && !doc.isDirty && doc.uri.toString() === uri.toString() && /\.kum$/i.test(uri.fsPath)) {
+        return action(doc);
+      }
+    });
+  }
+  command('kumirExternal', original(doc => openNative(doc, false)));
+  command('kumirTeacher', original(doc => openNative(doc, true)));
+  command('kumirCheck', original(doc => require('./kumir-native').check(vscode, doc, checkSaved.native)));
   let shell;
   command('terminal', () => {
     shell ??= require('./terminal').createShell(vscode, context, docs);
@@ -202,14 +267,26 @@ function activate(context) {
   command('resumeProgram', () => sessions?.resume());
   command('repl', exclusive(repl));
   command('restartRepl', () => sessions?.restart());
+  command('importModule', exclusive(async () => {
+    if (!['javascript', 'typescript', 'cpp'].includes(docs.trackOf(window.activeTextEditor?.document))) return;
+    const uri = await docs.prepareRun();
+    if (uri) await require('./local_module').importModule(vscode, uri);
+  }));
   command('packages', () => {
     installLibrary ??= require('./packages').createInstaller(vscode, context);
     return installLibrary();
   });
   command('new', exclusive(() => create(selected)));
   command('open', exclusive(open));
-  command('save', exclusive(() => docs.save()));
-  command('saveAs', exclusive(() => docs.saveAs()));
+  const checkSaved = diagnostics(context);
+  const save = async action => {
+    const source = window.activeTextEditor?.document;
+    const uri = await action();
+    actors?.rebind(source, uri);
+    checkSaved(uri);
+  };
+  command('save', exclusive(() => save(docs.save)));
+  command('saveAs', exclusive(() => save(docs.saveAs)));
   command('language', exclusive(chooseLanguage));
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
   status.text = '$(home) Начало';
@@ -234,7 +311,7 @@ function activate(context) {
       home?.dispose();
       stop();
     } });
-  diagnostics(context);
+  require('./decorations').activate(vscode, context);
   sync();
   if (!hasTabs()) showHome();
 }

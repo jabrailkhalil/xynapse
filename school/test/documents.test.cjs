@@ -116,7 +116,7 @@ function createWindow(context) {
       const doc = window.activeTextEditor.document;
       assert.equal(source, doc.uri);
       assert.equal(target.scheme, 'file');
-      assert.deepEqual(fs.readFileSync(target.fsPath), Buffer.from(doc.getText(), 'utf8'));
+      assert.deepEqual(fs.readFileSync(target.fsPath), Buffer.from((target.fsPath.endsWith('.kum') ? '\uFEFF' : '') + doc.getText(), 'utf8'));
       calls.push([name, source, target]);
       close(doc);
       await window.showTextDocument(await workspace.openTextDocument(target), { preview: false });
@@ -128,12 +128,12 @@ function createWindow(context) {
   return { Uri, docs, workspace, window, api, calls, commands, warnings, env, close, TabInputText };
 }
 
-test('one clean editor for six languages, no startup I/O, first run of empty Python needs no picker', async t => {
+test('one clean editor for seven languages, no startup I/O, first run of empty Python needs no picker', async t => {
   const { root, projects, docs, api, calls } = setup(t);
   const first = await api.newFile('python');
   assert.equal(first.isDirty, false);
   assert.equal(first.getText(), '');
-  for (const track of ['javascript', 'cpp', 'html', 'sql', 'typescript', 'python']) {
+  for (const track of ['javascript', 'cpp', 'html', 'sql', 'typescript', 'kumir', 'python']) {
     assert.equal(api.trackOf(await api.selectLanguage(track)), track);
     assert.equal(docs.length, 1);
   }
@@ -197,7 +197,7 @@ test('trusted workspace, independent file names and rapid actions never overwrit
   const [first, repeated] = await Promise.all([api.save(), api.prepareRun()]);
   assert.equal(first.fsPath, path.join(root, 'query.sql'));
   assert.equal(first.fsPath, repeated.fsPath);
-  for (const [id, ext] of [['html', '.html'], ['cpp', '.cpp'], ['javascript', '.js'], ['typescript', '.ts']]) {
+  for (const [id, ext] of [['html', '.html'], ['cpp', '.cpp'], ['javascript', '.js'], ['typescript', '.ts'], ['kumir', '.kum']]) {
     const doc = await api.newFile(id);
     doc.edit('текст');
     const saved = await api.prepareRun();
@@ -352,7 +352,7 @@ test('open, Save As, cancellations, unsupported files and trust changes use the 
   assert.equal(api.trackOf(await api.open()), undefined);
   await assert.rejects(api.prepareRun(), /Откройте программу/);
   await assert.rejects(api.newFile('../invalid'), /Выберите язык/);
-  for (const [ext, id] of [['MJS', 'javascript'], ['cjs', 'javascript'], ['cc', 'cpp'], ['htm', 'html']]) {
+  for (const [ext, id] of [['MJS', 'javascript'], ['cjs', 'javascript'], ['cc', 'cpp'], ['htm', 'html'], ['KUM', 'kumir']]) {
     assert.equal(api.trackOf({ uri: Uri.file(path.join(root, 'test.' + ext)) }), id);
   }
 });

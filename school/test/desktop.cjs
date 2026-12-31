@@ -105,9 +105,11 @@ async function checkHome() {
   const views = page.locator('.part.activitybar .composite-bar .action-item:visible');
   assert.equal(await views.count(), 2);
   assert.equal(await home.locator('[data-lesson], .lesson, .hint').count(), 0);
-  assert.equal(await home.locator('button[data-language]').count(), 6);
-  assert.equal(await home.locator('button[title]').count(), 9);
-  ok('The original activity bar and six language buttons are visible, with tooltips and no exercises');
+  const tracks = await home.locator('button[data-language]').evaluateAll(buttons => buttons.map(b => b.dataset.language));
+  assert.deepEqual(tracks, ['python', 'javascript', 'typescript', 'cpp', 'sql', 'html', 'kumir']);
+  assert.equal(await home.locator('button[title]').count(), tracks.length + 3);
+  assert.match(await home.locator('button[data-language="kumir"]').innerText(), /КуМир/);
+  ok('The original activity bar and seven language buttons are visible, with tooltips and no exercises');
   if (defaults === 'factory') {
     const tabs = page.locator('.part.editor .tab:visible');
     assert.equal(await tabs.count(), 1);
@@ -118,7 +120,9 @@ async function checkHome() {
   if (mode !== 'full') return;
   await home.locator('button[data-language="python"]').press('ArrowRight');
   await home.locator('button[data-language="javascript"]:focus').waitFor();
-  await home.locator('button[data-language="javascript"]').press('Home');
+  await home.locator('button[data-language="javascript"]').press('End');
+  await home.locator('button[data-language="kumir"]:focus').waitFor();
+  await home.locator('button[data-language="kumir"]').press('Home');
   await home.locator('button[data-language="python"]:focus').waitFor();
   ok('Navigate the language buttons with the keyboard');
   await page.setViewportSize({ width: 1024, height: 660 });
@@ -255,6 +259,12 @@ async function languages() {
   await expectSuccess();
   await snap('typescript');
   ok('TypeScript runs with a type annotation');
+  await exercise('сумма.kum',
+    'алг\nнач\n  цел сумма, i\n  сумма := 0\n  нц для i от 1 до 4\n    сумма := сумма + i\n  кц\n  вывод "Сумма ", сумма, нс\nкон\n',
+    'Сумма 10');
+  await expectSuccess();
+  await snap('kumir');
+  ok('Kumir runs a loop from a local .kum file with Cyrillic identifiers and output');
   await exercise('планеты.sql', "CREATE TABLE t(n INTEGER);\nINSERT INTO t VALUES (7), (8);\nSELECT 'Итого ' || sum(n) FROM t;\n", 'Итого 15');
   await expectSuccess();
   await snap('sqlite');

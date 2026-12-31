@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Робот и Черепаха · Практикум Xynapse Light</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fcfdfc;
+      --ink: #172926;
+      --sub: #465e59;
+      --mint: #006950;
+      --hair: #cad9d4;
+      --wash: #eef5f1;
+    }
+    @media screen and (prefers-color-scheme: dark) {
+      :root {
+        --bg: #131918;
+        --ink: #e5f2ed;
+        --sub: #b5cac2;
+        --mint: #7be6c8;
+        --hair: #364b43;
+        --wash: #1b2824;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); color: var(--ink); font: 16px/1.55 "Segoe UI", Arial, sans-serif; margin: 0; }
+    main { width: min(1080px, 100%); margin: auto; padding: 26px clamp(16px,4vw,44px) 44px; }
+    header, nav, .task, .files { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header { justify-content: space-between; border-bottom: 1px solid var(--hair); padding-bottom: 14px; }
+    header b { font-size: 18px; letter-spacing: -.6px; }
+    header b span, h3 span, a, summary { color: var(--mint); }
+    a { text-underline-offset: 4px; text-decoration-thickness: 1px; }
+    nav, footer { font-size: 14px; }
+    nav { gap: 18px; }
+    h1, h2, h3 { line-height: 1.15; text-wrap: balance; }
+    h1 { font-size: clamp(34px,5vw,54px); letter-spacing: -.04em; margin: .9em 0 12px; }
+    h2 { font-size: clamp(24px,3vw,32px); margin: 40px 0 12px; letter-spacing: -.03em; }
+    h3 { font-size: 20px; margin: 0; }
+    h3 span { margin-right: .55em; font: 600 .87em monospace; }
+    p { margin: 10px 0; max-width: 83ch; }
+    .intro, figcaption, footer { color: var(--sub); }
+    .task { align-items: start; border-top: 1px solid var(--hair); margin-top: 20px; padding-top: 20px; gap: 24px; }
+    .task > div { flex: 1 1 65%; }
+    figure { margin: 0 auto; text-align: center; flex: 0 1 220px; }
+    svg { width: 100%; height: 130px; display: block; }
+    figcaption { margin-top: 6px; font-size: 13px; }
+    strong { font-variant-numeric: tabular-nums; }
+    .files { gap: 6px; }
+    code, pre { border-radius: 5px; background: var(--wash); font: 14px/1.45 Consolas, "DejaVu Sans Mono", monospace; }
+    code { padding: 3px 6px; white-space: nowrap; }
+    pre { padding: 14px; overflow-x: auto; tab-size: 4; }
+    details { margin-top: 12px; font-size: 15px; }
+    summary { cursor: pointer; font-weight: 600; }
+    summary:focus-visible, a:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+    .scripts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 22px; margin-top: 24px; }
+    .scripts article { border-top: 1px solid var(--hair); padding-top: 20px; }
+    footer { margin-top: 46px; border-top: 1px solid var(--hair); padding-top: 14px; }
+    @media screen and (max-width: 885px) { .scripts { grid-template-columns: minmax(0,1fr); } }
+    @media screen and (max-width: 765px) { .task > div { flex-basis: 100%; } }
+    @page { size: A4; margin: 14mm; }
+    @media print {
+      :root { color-scheme: light; --ink: #111; --sub: #222; --mint: #111; --bg: white; }
+      body { font-size: 11.5pt; line-height: 1.4; }
+      main { width: 100%; padding: 0; }
+      header, .intro, footer, details { display: none; }
+      h1 { font-size: 22pt; margin-top: 0; }
+      h2 { font-size: 17pt; margin: 14pt 0 8pt; }
+      h3 { font-size: 13pt; }
+      .task { padding-top: 12pt; margin-top: 14pt; gap: 16px; }
+      .task > div { flex: 1; }
+      figure { flex: 0 0 150px; }
+      svg { height: 100px; }
+      article { break-inside: avoid; }
+      #turtle { break-before: page; }
+      code, pre { font-size: 9pt; padding: 0; background: none; }
+      .scripts { gap: 14px; }
+      .scripts h3 { min-height: 2.4em; }
+      pre { font-size: 10pt; overflow: visible; line-height: 1.45; }
+      .scripts article::after { content: "Ответ  ______________"; display: block; margin-top: 14pt; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <b>Xynapse <span>Light</span></b>
+    <nav aria-label="Содержание"><a href="#robot">Робот</a><a href="#turtle">Черепаха</a><a href="#teacher">Учителю</a></nav>
+  </header>
+  <h1>Робот и Черепаха</h1>
+  <p class="intro">Шесть авторских задач для подготовки к ОГЭ и ЕГЭ по информатике. Распакуйте архив целиком. Для занятий интернет не понадобится. При печати разборы скрыты.</p>
+  <section id="robot">
+    <h2>Робот · ОГЭ, задание 15</h2>
+    <p>Откройте в Light заготовку из папки <code>robot</code>. Нажмите <code>Ctrl+Alt+K</code>, чтобы показать поле. Над полем нажмите значок папки и выберите файл с тем же номером и буквой A. Впишите команды между <code>нач</code> и <code>кон</code>. Нажмите «Пуск», затем проверьте тот же алгоритм на полях B и C.</p>
+    <p>Для каждой задачи нужен один алгоритм, который работает при любых допустимых длинах стен. Вокруг внутренних стен есть свободный проход. Все клетки изначально чистые. Робот должен завершить работу без столкновений и закрасить ровно нужные клетки. Остановиться можно где угодно.</p>
+    <article class="task">
+      <div>
+        <h3><span>01</span>Разрыв в стене</h3>
+        <p>Два горизонтальных участка стены лежат на одной прямой. Между ними проход шириной в одну клетку. Робот стоит под левым краем первого участка. Закрасьте все клетки, у которых прямо сверху проходит стена. Под проходом клетка должна остаться чистой.</p>
+        <div class="files"><code>robot/01.kum</code> <code>01-A.fil</code> <code>01-B.fil</code> <code>01-C.fil</code></div>
+        <details>
+          <summary>Проверить решение</summary>
+          <p>Закрашено на полях A, B и C по порядку <strong>5 · 2 · 7</strong>.</p>
+          <p>Под первым участком двигайтесь вправо, пока сверху есть стена. Первый цикл остановится под проходом. Один шаг вправо поставит Робота под второй участок. Повторите цикл.</p>
+          <code>answers/01.kum</code>
+        </details>
+      </div>
+      <figure><svg viewBox="-.12 -.12 10.24 5.24" role="img" aria-label="Поле 01-A, 10 × 5. Робот в клетке (2, 2) при отсчёте от нуля."><path d="M1 0v5 M2 0v5 M3 0v5 M4 0v5 M5 0v5 M6 0v5 M7 0v5 M8 0v5 M9 0v5 M0 1h10 M0 2h10 M0 3h10 M0 4h10" fill="none" stroke="currentColor" opacity=".32" stroke-width=".035"/><rect width="10" height="5" fill="none" stroke="currentColor" stroke-width=".07"/><path d="M2 2h1 M3 2h1 M4 2h1 M6 2h1 M7 2h1" stroke="currentColor" stroke-width=".16" stroke-linecap="round"/><g transform="translate(2 2)"><rect x=".13" y=".21" width=".74" height=".63" rx=".17" fill="var(--mint)"/><circle cx=".5" cy=".15" r=".07" fill="var(--mint)"/><circle cx=".36" cy=".49" r=".07" fill="var(--bg)"/><circle cx=".64" cy=".49" r=".07" fill="var(--bg)"/></g></svg><figcaption>01-A.fil</figcaption></figure>
+    </article>
+    <article class="task">
+      <div>
+        <h3><span>02</span>Внутренний угол</h3>
+        <p>От верхнего конца вертикальной стены влево идёт горизонтальная стена. Робот стоит слева от нижнего звена вертикальной стены. Закрасьте клетки вдоль внутренней стороны угла. Это клетки слева от вертикальной стены и под горизонтальной.</p>
+        <div class="files"><code>robot/02.kum</code> <code>02-A.fil</code> <code>02-B.fil</code> <code>02-C.fil</code></div>
+        <details>
+          <summary>Проверить решение</summary>
+          <p>Закрашено на полях A, B и C по порядку <strong>6 · 1 · 7</strong>.</p>
+          <p>Идите вверх, закрашивая клетки перед каждым шагом. Как только сверху окажется стена, начните второй цикл с закраски угловой клетки и двигайтесь влево. Для стен длиной a и b получится a + b − 1 клеток.</p>
+          <code>answers/02.kum</code>
+        </details>
+      </div>
+      <figure><svg viewBox="-.12 -.12 8.24 7.24" role="img" aria-label="Поле 02-A, 8 × 7. Робот в клетке (5, 4) при отсчёте от нуля."><path d="M1 0v7 M2 0v7 M3 0v7 M4 0v7 M5 0v7 M6 0v7 M7 0v7 M0 1h8 M0 2h8 M0 3h8 M0 4h8 M0 5h8 M0 6h8" fill="none" stroke="currentColor" opacity=".32" stroke-width=".035"/><rect width="8" height="7" fill="none" stroke="currentColor" stroke-width=".07"/><path d="M2 2h1 M3 2h1 M4 2h1 M5 2h1 M6 2v1 M6 3v1 M6 4v1" stroke="currentColor" stroke-width=".16" stroke-linecap="round"/><g transform="translate(5 4)"><rect x=".13" y=".21" width=".74" height=".63" rx=".17" fill="var(--mint)"/><circle cx=".5" cy=".15" r=".07" fill="var(--mint)"/><circle cx=".36" cy=".49" r=".07" fill="var(--bg)"/><circle cx=".64" cy=".49" r=".07" fill="var(--bg)"/></g></svg><figcaption>02-A.fil</figcaption></figure>
+    </article>
+    <article class="task">
+      <div>
+        <h3><span>03</span>Проходы в нижней стене</h3>
+        <p>Робот находится под левым краем сплошной горизонтальной стены. В той же строке у некоторых клеток есть стена и снизу. Закрасьте только клетки, у которых сверху стена, а снизу проход. Проходов может быть сколько угодно, в том числе ни одного.</p>
+        <div class="files"><code>robot/03.kum</code> <code>03-A.fil</code> <code>03-B.fil</code> <code>03-C.fil</code></div>
+        <details>
+          <summary>Проверить решение</summary>
+          <p>Закрашено на полях A, B и C по порядку <strong>3 · 5 · 0</strong>.</p>
+          <p>Верхняя стена задаёт длину пути. Пока она есть, проверяйте, свободно ли снизу. Вправо шагайте на каждой итерации, даже если клетку закрашивать не пришлось. На поле C все клетки остаются чистыми.</p>
+          <code>answers/03.kum</code>
+        </details>
+      </div>
+      <figure><svg viewBox="-.12 -.12 11.24 5.24" role="img" aria-label="Поле 03-A, 11 × 5. Робот в клетке (2, 2) при отсчёте от нуля."><path d="M1 0v5 M2 0v5 M3 0v5 M4 0v5 M5 0v5 M6 0v5 M7 0v5 M8 0v5 M9 0v5 M10 0v5 M0 1h11 M0 2h11 M0 3h11 M0 4h11" fill="none" stroke="currentColor" opacity=".32" stroke-width=".035"/><rect width="11" height="5" fill="none" stroke="currentColor" stroke-width=".07"/><path d="M2 2h1 M2 3h1 M3 2h1 M3 3h1 M4 2h1 M5 2h1 M5 3h1 M6 2h1 M7 2h1 M8 2h1 M8 3h1" stroke="currentColor" stroke-width=".16" stroke-linecap="round"/><g transform="translate(2 2)"><rect x=".13" y=".21" width=".74" height=".63" rx=".17" fill="var(--mint)"/><circle cx=".5" cy=".15" r=".07" fill="var(--mint)"/><circle cx=".36" cy=".49" r=".07" fill="var(--bg)"/><circle cx=".64" cy=".49" r=".07" fill="var(--bg)"/></g></svg><figcaption>03-A.fil</figcaption></figure>
+    </article>
+  </section>
+  <section id="turtle">
+    <h2>Черепаха · ЕГЭ, задание 6</h2>
+    <p>Черепаха начинает в точке (0, 0) и смотрит вверх вдоль оси y. При опущенном хвосте она рисует линию. Повороты заданы в градусах. Сначала найдите ответ на бумаге, затем откройте программу в Light, запустите её и проверьте путь по шагам. В каждой задаче ответ — одно число.</p>
+    <div class="scripts">
+      <article>
+        <h3><span>04</span>Общая часть</h3>
+        <p>Сколько точек с целыми координатами принадлежат сразу обоим прямоугольникам? Учтите точки на границе общей части.</p>
+        <code>turtle/04.kum</code>
+        <pre>использовать Черепаха
+алг
+нач
+    опустить хвост
+    нц 2 раз
+        вперед(6)
+        вправо(90)
+        вперед(9)
+        вправо(90)
+    кц
+    поднять хвост
+    назад(2)
+    вправо(90)
+    вперед(4)
+    влево(90)
+    опустить хвост
+    нц 2 раз
+        вперед(5)
+        вправо(90)
+        вперед(6)
+        вправо(90)
+    кц
+кон</pre>
+        <details><summary>Ответ и разбор</summary>
+          <p><strong>24</strong></p>
+          <p>Первый прямоугольник занимает [0, 9] × [0, 6], второй — [4, 10] × [−2, 3]. На общей части шесть значений x от 4 до 9 и четыре значения y от 0 до 3. Получается 6 × 4 = 24.</p>
+        </details>
+      </article>
+      <article>
+        <h3><span>05</span>Рамка</h3>
+        <p>Сколько целочисленных точек лежит строго внутри большой рамки и строго снаружи маленькой? Точки обоих контуров исключите.</p>
+        <code>turtle/05.kum</code>
+        <pre>использовать Черепаха
+алг
+нач
+    опустить хвост
+    нц 2 раз
+        вперед(6)
+        вправо(90)
+        вперед(8)
+        вправо(90)
+    кц
+    поднять хвост
+    вперед(1)
+    вправо(90)
+    вперед(2)
+    влево(90)
+    опустить хвост
+    нц 2 раз
+        вперед(4)
+        вправо(90)
+        вперед(3)
+        вправо(90)
+    кц
+кон</pre>
+        <details><summary>Ответ и разбор</summary>
+          <p><strong>15</strong></p>
+          <p>Строго внутри внешней рамки 7 × 5 = 35 точек. Малая рамка вместе с её внутренностью занимает 4 × 5 = 20 точек. После вычитания остаётся 15.</p>
+        </details>
+      </article>
+      <article>
+        <h3><span>06</span>Квадрат под углом</h3>
+        <p>Сколько точек с целыми координатами находится строго внутри повёрнутого квадрата? Точки на его сторонах не учитывайте.</p>
+        <code>turtle/06.kum</code>
+        <pre>использовать Черепаха
+алг
+нач
+    опустить хвост
+    вправо(45)
+    нц 4 раз
+        вперед(6)
+        вправо(90)
+    кц
+кон</pre>
+        <details><summary>Ответ и разбор</summary>
+          <p><strong>32</strong></p>
+          <p>Вершины лежат в точках (0, 0), (3√2, 3√2), (6√2, 0) и (3√2, −3√2). Для x от 1 до 8 должно выполняться |y| &lt; min(x, 6√2 − x). Число подходящих точек по столбцам равно 1, 3, 5, 7, 7, 5, 3, 1. Их сумма равна 32.</p>
+        </details>
+      </article>
+    </div>
+  </section>
+  <footer id="teacher">
+    <strong>Учителю</strong>
+    <p>В папке <code>answers</code> — три возможных решения для Робота. Сравнивайте расположение клеток, а не только их число. Для дополнительной проверки сдвиньте стену вместе со стартом или измените её длину, сохранив условия задачи.</p>
+    <p>В заданиях с Черепахой команда «опустить хвост» явно задаёт режим рисования с первого шага. Программы используют школьный алгоритмический язык. Для этого набора достаточно учебного режима Light с исполнителями. Другие модули КуМира и встроенная учительская проверка здесь не используются.</p>
+    <p>Ориентиры для подготовки — материалы ФИПИ по информатике на 2027 год
+      (<a href="https://doc.fipi.ru/oge/demoversii-specifikacii-kodifikatory/2027/inf_9_2027.zip">ОГЭ, ZIP</a> и
+      <a href="https://doc.fipi.ru/ege/demoversii-specifikacii-kodifikatory/2027/inf_11_2027.zip">ЕГЭ, ZIP</a>).
+      Программы для экзамена и формат сдачи уточняйте у организаторов.</p>
+  </footer>
+</main>
+</body>
+</html>

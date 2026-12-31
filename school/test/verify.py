@@ -107,6 +107,8 @@ def verify_product(actual, staged):
     with ZipFile(app / "school/python/shell.zip") as archive:
         if archive.read("sitecustomize.py") != Path(__file__).resolve().parents[1].joinpath("shell_paths.py").read_bytes():
             raise ValueError("Unexpected classroom shell startup hook")
+    from kumir_distribution import verify_windows
+    verify_windows(app / 'school/kumir2')
     verify_russian(app)
     product = json.loads((app / "product.json").read_text("utf-8"))
     if product["dataFolderName"] != ".xynapse-light" or product["enableTelemetry"] or "githubUpdate" in product:

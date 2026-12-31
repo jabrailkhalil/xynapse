@@ -1,0 +1,122 @@
+{
+  "name": "КуМир",
+  "scopeName": "source.kumir",
+  "fileTypes": ["kum"],
+  "patterns": [
+    {
+      "name": "comment.line.kumir",
+      "match": "\\|.*$"
+    },
+    {
+      "name": "comment.line.documentation.kumir",
+      "match": "#.*$"
+    },
+    {
+      "name": "string.quoted.double.kumir",
+      "match": "\"[^\"\\n]*(?:\"|$)"
+    },
+    {
+      "name": "string.quoted.single.kumir",
+      "match": "'[^'\\n]*(?:'|$)"
+    },
+    {
+      "match": "\\b(алг)\\b(?:[ \\t]+((?:цел|вещ|сим|лит|лог|цвет)(?:[ \\t]*таб)?|файл)\\b)?(?:[ \\t]+([\\p{L}@_][\\p{L}\\p{N}_@]*(?:[ \\t]+[\\p{L}\\p{N}_@]+)*))?",
+      "captures": {
+        "1": { "name": "storage.type.function.kumir" },
+        "2": { "name": "storage.type.kumir" },
+        "3": { "name": "entity.name.function.kumir" }
+      }
+    },
+    {
+      "name": "keyword.control.end.module.kumir",
+      "match": "\\bкон(?:_|[ \\t]+)исп\\b"
+    },
+    {
+      "match": "\\b(использовать|исп)\\b(?:[ \\t]+([\\p{L}_][\\p{L}\\p{N}_]*(?:[ \\t]+[\\p{L}\\p{N}_]+)*))?",
+      "captures": {
+        "1": { "name": "keyword.control.import.kumir" },
+        "2": { "name": "entity.name.type.module.kumir" }
+      }
+    },
+    {
+      "name": "keyword.control.flow.kumir",
+      "match": "\\b(?:нач|кон|дано|надо|утв|если|то|иначе|вс[её]|выбор|при|нц|кц(?:(?:_|[ \\t]+)при)?|для|от|до|шаг|раза?|пока|выход|пауза|стоп|ВКЛЮЧИТЬ|НАЗНАЧИТЬ)\\b"
+    },
+    {
+      "name": "storage.type.kumir",
+      "match": "\\b(?:(?:цел|вещ|сим|лит|лог|цвет)(?:[ \\t]*таб)?|файл|таб)\\b"
+    },
+    {
+      "name": "storage.modifier.kumir",
+      "match": "\\b(?:арг(?:[ \\t]*рез)?|рез)\\b"
+    },
+    {
+      "name": "variable.language.kumir",
+      "match": "\\bзнач\\b"
+    },
+    {
+      "name": "constant.language.boolean.kumir",
+      "match": "\\b(?:да|нет)\\b"
+    },
+    {
+      "name": "support.function.builtin.kumir",
+      "match": "\\bдс(?=[ \\t]*\\()"
+    },
+    {
+      "name": "constant.language.kumir",
+      "match": "\\b(?:нс|дс|МАКСЦЕЛ|МАКСВЕЩ)\\b"
+    },
+    {
+      "name": "constant.numeric.hex.kumir",
+      "match": "\\$[a-fA-F0-9]+\\b"
+    },
+    {
+      "name": "constant.numeric.kumir",
+      "match": "(?<![\\w.])(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eEеЕ][+-]?[0-9]+)?(?![\\w.])"
+    },
+    {
+      "name": "support.function.io.kumir",
+      "match": "\\bФ?(?:ввод|вывод)\\b"
+    },
+    {
+      "name": "support.function.builtin.kumir",
+      "match": "\\b(?:i?(?:abs|min|max|rand|rnd)|(?:arc)?(?:cos|sin|tg|ctg)|sign|sqrt|lg|ln|mod|div|exp|int|ждать|время|длин|код|символ|юникод|юнисимвол|цел_в_лит|лит_в_цел|вещ_в_лит|лит_в_вещ|Цел|Вещ|Лог)\\b"
+    },
+    {
+      "name": "support.function.actor.kumir",
+      "match": "\\b(?:вверх|вниз|влево|вправо|закрасить|радиация|температура|(?:сверху|снизу|слева|справа)[ \\t]+(?:не[ \\t]+)?(?:стена|свободно)|клетка[ \\t]+(?:не[ \\t]+)?(?:закрашена|чистая))\\b"
+    },
+    {
+      "name": "support.function.actor.kumir",
+      "match": "\\b(?:впер[её]д|назад|налево|направо|(?:поднять|опустить)[ \\t]+(?:перо|хвост)|выбрать[ \\t]+чернила|написать|сместиться[ \\t]+(?:в[ \\t]+точку|на[ \\t]+вектор))\\b"
+    },
+    {
+      "name": "constant.other.color.kumir",
+      "match": "\\b(?:прозрачный|белый|ч[её]рный|серый|фиолетовый|синий|голубой|зел[её]ный|ж[её]лтый|оранжевый|красный)\\b"
+    },
+    {
+      "name": "keyword.operator.logical.kumir",
+      "match": "\\b(?:не|и|или)\\b"
+    },
+    {
+      "name": "keyword.operator.assignment.kumir",
+      "match": ":="
+    },
+    {
+      "name": "keyword.operator.comparison.kumir",
+      "match": "<>|[<>]=?|[=≠≥≤]"
+    },
+    {
+      "name": "keyword.operator.arithmetic.kumir",
+      "match": "\\*\\*|[-+*/−]"
+    },
+    {
+      "name": "punctuation.section.kumir",
+      "match": "[()\\[\\]{}]"
+    },
+    {
+      "name": "punctuation.separator.kumir",
+      "match": "[,:;]"
+    }
+  ]
+}
